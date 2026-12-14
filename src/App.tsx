@@ -228,6 +228,9 @@ function SimpleSection({ title, description }: { title: string; description: str
  * bookmark returns to the same screen. The public site's "Edit page" link adds &edit=12.
  * Plugin pages are addressable by id too, e.g. /admin?section=rwp-page-builder.
  */
+/** The address of the content editor for one page: a refresh (or a bookmark) opens the same editor again. */
+const editorUrl = (id: string | number) => `/admin?${new URLSearchParams({ section: 'content', tab: 'all', edit: String(id) }).toString()}`;
+
 const requestedLocation = () => {
   const params = new URLSearchParams(window.location.search);
   // ?shop= is the old Shop tab parameter.
@@ -332,7 +335,14 @@ function DatabaseUnreachable({ detail, problem, configured, dbType, onRetry, onR
 function InstalledDashboard({ supabase, onReconfigure }: { supabase: Client; onReconfigure: () => void }) {
   const [session, setSession] = useState<Session | null>(null);
   const [requested, setRequested] = useState(requestedLocation);
-  const [editingPage, setEditingPage] = useState<import('./lib/types').Page | null>(null);
+  const [editingPage, setEditingPageState] = useState<import('./lib/types').Page | null>(null);
+  // Opening an editor puts the page in the address (…&edit=12), so reloading stays on it; closing it goes back to the list.
+  const setEditingPage = (page: import('./lib/types').Page | null) => {
+    setEditingPageState(page);
+    if (page) window.history.replaceState({}, '', editorUrl(page.id));
+    else window.history.replaceState({}, '', '/admin?section=content&tab=all');
+  };
+  const restoredEdit = useRef(false);
   const [branding, setBranding] = useState<SiteBranding>(() => brandingFrom(defaultSettings));
   // Settings → Accounts → "View site opens". Loaded together with the branding below.
   const [viewSiteTarget, setViewSiteTarget] = useState<ViewSiteTarget>(defaultSettings.view_site_target);
@@ -387,14 +397,18 @@ function InstalledDashboard({ supabase, onReconfigure }: { supabase: Client; onR
 
   useEffect(() => {
     const editId = new URLSearchParams(window.location.search).get('edit');
-    if (!editId || !session) return;
-    let mounted = true;
+    // Once per page load: the session object changes on every token refresh, and that must not reopen the editor.
+    if (!editId || !session || restoredEdit.current) return;
+    restoredEdit.current = true;
     void supabase.from('pages').select('*').eq('id', editId).maybeSingle().then(({ data }) => {
-      if (mounted && data) setEditingPage(data as import('./lib/types').Page);
-      // Clear the query string so a later reload does not reopen the editor.
-      window.history.replaceState({}, '', '/admin');
+      if (data) {
+        setRequested({ section: 'content', subsection: 'all' });
+        setEditingPageState(data as import('./lib/types').Page);
+      } else {
+        // Deleted, or not this person's to edit: the list, with an address that no longer names it.
+        window.history.replaceState({}, '', '/admin?section=content&tab=all');
+      }
     });
-    return () => { mounted = false; };
   }, [session, supabase]);
 
   useEffect(() => {

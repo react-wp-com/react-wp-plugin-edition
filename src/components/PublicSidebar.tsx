@@ -12,6 +12,8 @@ interface PublicSidebarProps {
   recentPosts?: Post[];
   search?: string;
   onSearch?: (value: string) => void;
+  /** A page's own choice ("sticky", "fixed", "scroll"); anything else follows the Theme Editor. */
+  behavior?: string | null;
 }
 
 /**
@@ -19,7 +21,7 @@ interface PublicSidebarProps {
  * area, which renders the widgets from Menus → Sidebar & Widgets, and falls back to the original
  * hardcoded sidebar when none are configured, so existing sites do not lose their sidebar.
  */
-export default function PublicSidebar({ recentPosts = [], search, onSearch }: PublicSidebarProps) {
+export default function PublicSidebar({ recentPosts = [], search, onSearch, behavior: pageBehavior }: PublicSidebarProps) {
   const [areas, setAreas] = useState<WidgetAreas | null>(null);
   const { theme } = useTheme();
   const { t } = useTranslation();
@@ -30,7 +32,7 @@ export default function PublicSidebar({ recentPosts = [], search, onSearch }: Pu
       .catch(() => setAreas({ sidebar: [], footer: [] }));
   }, []);
 
-  const behavior = theme.layout.sidebar.options.behavior;
+  const behavior = pageBehavior === 'scroll' || pageBehavior === 'sticky' || pageBehavior === 'fixed' ? pageBehavior : theme.layout.sidebar.options.behavior;
   const className = `${styles.sidebar} rwp-sidebar${behavior === 'sticky' ? ' rwpt-sidebar-sticky' : behavior === 'fixed' ? ' rwpt-sidebar-fixed' : ''}`;
   if (areas === null) return <aside className={className} aria-label="Sidebar" />;
 

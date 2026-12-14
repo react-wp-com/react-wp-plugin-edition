@@ -11,6 +11,7 @@ import { pageViewLink } from '../lib/contentBulk';
 import { purgePageCacheQuietly } from '../lib/security';
 import { filterPostData, firePostSaved, firePrePostUpdate, type PostRow } from '../lib/rwp-api/postEvents';
 import ClassicEditor from './ClassicEditor';
+import MediaManager from './MediaManager';
 import SeoPanel, { type SeoPanelProps } from './SeoPanel';
 import styles from './PostEditor.module.css';
 
@@ -45,6 +46,8 @@ const empty = {
   seo_title: '', meta_description: '', focus_keyword: '', canonical_url: '', noindex: false,
   og_title: '', og_description: '', og_image: '', twitter_card: 'summary_large_image',
   meta_keywords: '',
+  // "default": follow Appearance → Theme Editor → Sidebar.
+  sidebar_side: 'default', sidebar_behavior: 'default', featured_image_alt: '',
 };
 
 export default function PageEditor({ page, initialIsPost = false, onSaved, onCancel, role }: PageEditorProps) {
@@ -56,6 +59,7 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
   const [siteTitle, setSiteTitle] = useState('React-WP');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [picking, setPicking] = useState(false);
   const { settings: appSettings } = useAppSettings();
 
   useEffect(() => {
@@ -82,6 +86,8 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
       og_description: page.og_description || '', og_image: page.og_image || '',
       twitter_card: page.twitter_card || 'summary_large_image',
       meta_keywords: page.meta_keywords || '',
+      sidebar_side: page.sidebar_side || 'default', sidebar_behavior: page.sidebar_behavior || 'default',
+      featured_image_alt: page.featured_image_alt || '',
     } : newContent(initialIsPost));
     setSlugTouched(Boolean(page));
     const supabase = client;
@@ -108,7 +114,16 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
       const supabase = client;
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) throw new Error('You must be signed in to save content.');
-      const { meta_keywords: metaKeywords, show_header: showHeader, show_footer: showFooter, ...fields } = form;
+      const {
+        meta_keywords: metaKeywords, show_header: showHeader, show_footer: showFooter,
+        sidebar_side: sidebarSide, sidebar_behavior: sidebarBehavior, featured_image_alt: imageAlt, ...fields
+      } = form;
+      // The 20261214 columns: sent when the row has them or when something other than the default is chosen.
+      const sidebarColumns: { sidebar_side?: string; sidebar_behavior?: string; featured_image_alt?: string | null } = {};
+      const hasSidebarColumns = Boolean(page && 'sidebar_side' in page);
+      if (hasSidebarColumns || sidebarSide !== 'default') sidebarColumns.sidebar_side = sidebarSide;
+      if (hasSidebarColumns || sidebarBehavior !== 'default') sidebarColumns.sidebar_behavior = sidebarBehavior;
+      if (hasSidebarColumns || imageAlt.trim()) sidebarColumns.featured_image_alt = imageAlt.trim() || null;
       // Same idea for the header/footer switches (the 20261002 migration): a database without
       // the columns only hears about them when one is switched off, and then says what to run.
       const chromeColumns: { show_header?: boolean; show_footer?: boolean } = {};
@@ -121,7 +136,7 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
       if (appSettings.seo.meta_keywords_enabled || Boolean(page && 'meta_keywords' in page)) {
         keywordColumn.meta_keywords = metaKeywords.trim() || null;
       }
-      const payload = { ...fields, ...keywordColumn, ...chromeColumns, title, slug, content: form.content, excerpt: form.excerpt.trim(), category_id: form.is_post ? form.category_id || null : null, featured_category_id: form.featured_category_id || null, posts_limit: Math.max(1, Number(form.posts_limit) || 6), updated_at: new Date().toISOString(), author_id: userData.user.id };
+      const payload = { ...fields, ...keywordColumn, ...chromeColumns, ...sidebarColumns, title, slug, content: form.content, excerpt: form.excerpt.trim(), category_id: form.is_post ? form.category_id || null : null, featured_category_id: form.featured_category_id || null, posts_limit: Math.max(1, Number(form.posts_limit) || 6), updated_at: new Date().toISOString(), author_id: userData.user.id };
       // WordPress's wp_insert_post_data: plugins may adjust the row before it is written.
       const writeData = filterPostData(payload, { id: page?.id ?? null, update: Boolean(page) });
       if (page) firePrePostUpdate(page.id, writeData);
@@ -133,6 +148,9 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
       if (result.error) {
         if (result.error.message.includes('meta_keywords')) {
           throw new Error(`The pages table has no meta_keywords column yet, but meta keywords are enabled under Settings → SEO. Run ${appSettingsMigration} in the Supabase SQL Editor. (${result.error.message})`);
+        }
+        if (/sidebar_side|sidebar_behavior|featured_image_alt/.test(result.error.message)) {
+          throw new Error(`The pages table has no sidebar_side / sidebar_behavior / featured_image_alt columns yet. Run ${pageChromeMigration} in the Supabase SQL Editor, then save again. (${result.error.message})`);
         }
         if (/show_header|show_footer/.test(result.error.message)) {
           throw new Error(`The pages table has no show_header / show_footer columns yet, so the header and footer cannot be hidden. Run ${pageChromeMigration} in the Supabase SQL Editor, then save again. (${result.error.message})`);
@@ -202,6 +220,17 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
           </fieldset>
           <label>Category<select value={form.category_id} onChange={(e) => { field('category_id', e.target.value); if (e.target.value) field('is_post', true); }}><option value="">No category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
           {!form.is_post && <details open><summary>Embed post feed on this page</summary><label>Featured category<select value={form.featured_category_id} onChange={(e) => field('featured_category_id', e.target.value)}><option value="">All categories</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label>Posts limit<input type="number" min="1" value={form.posts_limit} onChange={(e) => field('posts_limit', Number(e.target.value))} /></label><label>Layout<select value={form.display_layout} onChange={(e) => field('display_layout', e.target.value)}><option value="grid">Grid</option><option value="list">List</option></select></label></details>}
+          <fieldset className={styles.checkGroup}>
+            <legend>Featured image</legend>
+            {form.og_image && <img src={form.og_image} alt="" style={{ display: 'block', maxWidth: '100%', height: 'auto', borderRadius: 6, marginBottom: 8 }} />}
+            <label>Image address (URL)<input type="url" inputMode="url" placeholder="https://example.com/image.jpg" value={form.og_image} onChange={(e) => field('og_image', e.target.value.trim())} /></label>
+            <div className={styles.formActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => setPicking(true)}>{form.og_image ? 'Replace from Media Library' : 'Choose from Media Library'}</button>
+              {form.og_image && <button type="button" className={styles.secondaryButton} onClick={() => field('og_image', '')}>Remove</button>}
+            </div>
+            <label>Alt text<input value={form.featured_image_alt} onChange={(e) => field('featured_image_alt', e.target.value)} placeholder="Describe the image" /></label>
+            <span className={styles.help}>Paste the address of an image on another site, or choose one from the Media Library. It is shown under the title, used in post lists, and is the image shown when the page is shared (the same as the SEO panel&apos;s social image). Empty alt text uses the Media Library&apos;s, then the title.</span>
+          </fieldset>
           <label>Page width
             <select value={form.layout} onChange={(e) => field('layout', e.target.value)}>
               <option value="boxed">Boxed</option>
@@ -218,10 +247,27 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
             <label className={styles.checkRow}><input type="checkbox" checked={form.comments_open} onChange={(e) => field('comments_open', e.target.checked)} /> Allow comments</label>
             <span className={styles.help}>Turn the header and footer off for landing pages. The admin toolbar still shows for signed-in people.</span>
           </fieldset>
+          <fieldset className={styles.checkGroup}>
+            <legend>Sidebar</legend>
+            <label>Side
+              <select value={form.sidebar_side} onChange={(e) => field('sidebar_side', e.target.value)}>
+                <option value="default">Same as the theme</option>
+                <option value="right">Right</option>
+                <option value="left">Left</option>
+              </select>
+            </label>
+            <label className={styles.checkRow}><input type="checkbox" checked={form.sidebar_behavior === 'sticky'} onChange={(e) => field('sidebar_behavior', e.target.checked ? 'sticky' : 'default')} /> Sticky sidebar</label>
+            <label className={styles.checkRow}><input type="checkbox" checked={form.sidebar_behavior === 'fixed'} onChange={(e) => field('sidebar_behavior', e.target.checked ? 'fixed' : 'default')} /> Fixed sidebar</label>
+            <span className={styles.help}>Only used when Show sidebar is ticked. Sticky follows the reader and stops where the content ends; Fixed stays in view and scrolls inside itself when tall. Neither ticked follows Appearance → Theme Editor → Sidebar. Phones always show the sidebar below the content.</span>
+          </fieldset>
           <label>Status<select value={form.status} disabled={!canPublishPosts(role)} onChange={(e) => field('status', e.target.value)}><option value="draft">Draft</option><option value="published">Published</option></select></label>
           <div className={styles.formActions}><button type="button" className={styles.secondaryButton} onClick={onCancel}>Cancel</button><button className={styles.primaryButton} disabled={loading}>{loading ? 'Saving…' : 'Save content'}</button></div>
         </aside>
       </form>
+      {picking && (
+        <MediaManager heading="Choose a featured image" onClose={() => setPicking(false)}
+          onSelect={(item) => { setForm((current) => ({ ...current, og_image: item.url, featured_image_alt: current.featured_image_alt || item.alt_text || '' })); setPicking(false); }} />
+      )}
     </section>
   );
 }

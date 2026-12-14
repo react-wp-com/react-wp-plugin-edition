@@ -37,6 +37,11 @@ export interface Page {
   /** Missing before the 20261002 migration, which means shown. */
   show_header?: boolean;
   show_footer?: boolean;
+  /** "default" (or missing, before the 20261214 migration) follows the theme. */
+  sidebar_side?: 'default' | 'left' | 'right' | string;
+  sidebar_behavior?: 'default' | 'scroll' | 'sticky' | 'fixed' | string;
+  /** Alt text of the featured image (og_image). */
+  featured_image_alt?: string | null;
   seo_title?: string | null;
   meta_description?: string | null;
   focus_keyword?: string | null;

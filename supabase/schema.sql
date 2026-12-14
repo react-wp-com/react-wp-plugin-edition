@@ -1133,6 +1133,12 @@ revoke all on table public.rwp_user_capabilities from anon;
 alter table public.pages add column if not exists show_header boolean not null default true;
 alter table public.pages add column if not exists show_footer boolean not null default true;
 
+-- Per-page sidebar side and behaviour ("default" follows Appearance → Theme Editor → Sidebar), and the alt text of the
+-- featured image (the page's og_image; empty falls back to the media library's alt text, then the title).
+alter table public.pages add column if not exists sidebar_side text not null default 'default' check (sidebar_side in ('default', 'left', 'right'));
+alter table public.pages add column if not exists sidebar_behavior text not null default 'default' check (sidebar_behavior in ('default', 'scroll', 'sticky', 'fixed'));
+alter table public.pages add column if not exists featured_image_alt text;
+
 alter table public.pages add column if not exists builder_data jsonb;
 alter table public.pages add column if not exists is_builder_enabled boolean not null default false;
 

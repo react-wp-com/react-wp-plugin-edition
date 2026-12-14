@@ -1,5 +1,7 @@
 .wrap {
   position: relative;
+  /* Above every tab's content, sticky bars and the builder; the results list must never be covered. */
+  z-index: 100000;
   margin-bottom: 18px;
 }
 
@@ -46,7 +48,7 @@
 
 .panel {
   position: absolute;
-  z-index: 50;
+  z-index: 100000;
   top: calc(100% + 6px);
   right: 0;
   left: 0;

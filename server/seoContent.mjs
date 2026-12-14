@@ -146,7 +146,7 @@ export function buildSeoBody({ page, image = null, site = {} }) {
     ? `<a href="${escapeHtml(item.url)}"${/^https?:/i.test(item.url) ? ' rel="noopener"' : ''}>${escapeHtml(item.name)}</a>`
     : escapeHtml(item.name));
   const src = safeImageUrl(page.og_image);
-  const alt = String(image?.alt_text || '').trim() || title;
+  const alt = String(page.featured_image_alt || '').trim() || String(image?.alt_text || '').trim() || title;
   const dimension = (name, value) => (Number.isInteger(value) && value > 0 && value < 20000 ? ` ${name}="${value}"` : '');
   const width = dimension('width', image?.width);
   const height = dimension('height', image?.height);
@@ -181,5 +181,15 @@ export function buildSeoBody({ page, image = null, site = {} }) {
  */
 export function withSeoBody(shell, body) {
   if (!body || !String(shell).includes('<div id="root"></div>')) return '';
-  return String(shell).replace('<div id="root"></div>', () => `<div id="root"></div>\n    ${body}`);
+  let html = String(shell);
+  // The boot screen is hidden whenever this copy is present, so its markup is not sent. Its CSS and script stay: the
+  // app draws the same screen for later waits, and the script ignores a missing element.
+  html = html
+    .replace(/<div id="rwp-boot"[\s\S]*?<p class="rwp-boot-detail"[^>]*><\/p>\s*<\/div>/, '')
+    .replace(/<script>\s*\/\/ The first stretch of the bar[\s\S]*?<\/script>/, '');
+  // The page's text comes before the module preloads in the document, so they no longer sit in front of it. They are
+  // body-allowed link types and still start fetching while the HTML is parsed.
+  const preloads = [];
+  html = html.replace(/\s*<link rel="modulepreload"[^>]*>/g, (tag) => { preloads.push(tag.trim()); return ''; });
+  return html.replace('<div id="root"></div>', () => `<div id="root"></div>\n    ${body}${preloads.length ? `\n    ${preloads.join('\n    ')}` : ''}`);
 }

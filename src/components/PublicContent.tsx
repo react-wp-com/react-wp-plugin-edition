@@ -183,7 +183,7 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
       <h1 id="content-heading" className={showTitle ? undefined : styles.srOnly}>{filterTitle(page.title, page)}</h1>
       {featuredSrc && (
         <figure className={styles.featured}>
-          <img src={featuredSrc} alt={featuredAlt || page.title} fetchPriority="high" decoding="async" />
+          <img src={featuredSrc} alt={page.featured_image_alt?.trim() || featuredAlt || page.title} fetchPriority="high" decoding="async" />
         </figure>
       )}
       {page.excerpt && <p>{filterExcerpt(resolveExcerpt(page, excerptLength, settings.excerpt_unit), page)}</p>}
@@ -233,9 +233,9 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
           <EngagementTargetProvider value={{ targetType: 'page', targetId: page.id, authorId: page.author_id || null, categoryId: page.category_id || null }}>
             {withSidebar ? (
               // The page decides whether it has a sidebar; the theme decides which side. "Hidden" is for the index only.
-              <div className={`${styles.grid} rwpt-grid rwpt-sidebar-${sidebarSideOf(theme.layout)}`}>
+              <div className={`${styles.grid} rwpt-grid rwpt-sidebar-${sidebarSideOf(theme.layout, page.sidebar_side)}`}>
                 {article}
-                <PublicSidebar />
+                <PublicSidebar behavior={page.sidebar_behavior} />
               </div>
             ) : article}
           </EngagementTargetProvider>

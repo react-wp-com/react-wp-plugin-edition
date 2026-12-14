@@ -305,7 +305,8 @@ export interface IndexOptions {
 }
 
 /** Which side the sidebar shows on: its own choice, else the Page index "Sidebar position". */
-export const sidebarSideOf = (layout: Pick<ThemeLayout, 'sidebar' | 'index'>): 'left' | 'right' => {
+export const sidebarSideOf = (layout: Pick<ThemeLayout, 'sidebar' | 'index'>, pageSide?: string | null): 'left' | 'right' => {
+  if (pageSide === 'left' || pageSide === 'right') return pageSide;
   const own = layout.sidebar.options.side;
   if (own === 'left' || own === 'right') return own;
   return layout.index.options.sidebar_position === 'left' ? 'left' : 'right';
