@@ -6,6 +6,7 @@
 import { sanitizeTrackingHtml } from '../src/lib/scriptSanitizer.js';
 import { themeColorCss } from '../src/lib/themeColors.js';
 import { preloaderScriptTag } from '../src/lib/preloader.js';
+import { buildSeoBody } from './seoContent.mjs';
 
 // Kept in step with src/lib/platform.ts (a .ts file the server does not import).
 const PLATFORM_NAME = 'React-WP';
@@ -43,7 +44,7 @@ const get = async (baseUrl, key, path) => {
 };
 
 const optionsMap = async (baseUrl, key) => {
-  const rows = await get(baseUrl, key, 'options?select=option_name,option_value&option_name=in.(site_title,site_tagline,site_description,site_icon,home_page_id,rwp_app_settings,rwp_preloader,cookie_consent_enabled,cookie_consent_scripts_category)');
+  const rows = await get(baseUrl, key, 'options?select=option_name,option_value&option_name=in.(site_title,site_tagline,site_description,site_icon,site_logo,home_page_id,rwp_app_settings,rwp_preloader,cookie_consent_enabled,cookie_consent_scripts_category)');
   return (rows || []).reduce((result, row) => {
     result[row.option_name] = row.option_value;
     return result;
@@ -62,7 +63,7 @@ const readAppSettings = (value) => {
 /** The site-wide values `buildSeoTags` needs, for a caller that renders many pages (`vercelSeo.mjs`). */
 export async function readSeoSettings(config, fetchImpl = globalThis.fetch) {
   const key = config.supabasePublishableKey;
-  const response = await fetchImpl(`${config.supabaseUrl.replace(/\/$/, '')}/rest/v1/options?select=option_name,option_value&option_name=in.(site_title,site_tagline,site_description,site_icon,home_page_id,rwp_app_settings)`, {
+  const response = await fetchImpl(`${config.supabaseUrl.replace(/\/$/, '')}/rest/v1/options?select=option_name,option_value&option_name=in.(site_title,site_tagline,site_description,site_icon,site_logo,home_page_id,rwp_app_settings)`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
     signal: AbortSignal.timeout(15_000),
   });
@@ -109,7 +110,7 @@ export async function renderDocumentInjections(pathname, origin, config) {
       readTheme(config.supabaseUrl, config.supabasePublishableKey),
     ]);
     const app = readAppSettings(options.rwp_app_settings);
-    const seoTags = await renderSeoTags(pathname, origin, config, options, app);
+    const { tags: seoTags, body: seoBody } = await renderSeoTags(pathname, origin, config, options, app);
     // Settings → Cookies & Privacy: when the banner is on and the tags wait for a yes, they are left out
     // of the HTML and no marker is written, so the browser injects them once the visitor allows them
     // (App.tsx). Written here they would run before anyone had been asked.
@@ -121,6 +122,8 @@ export async function renderDocumentInjections(pathname, origin, config) {
       // Settings → Loading Screen: read by the overlay script in index.html before the first paint.
       head: [seoTags, gated ? '' : '<meta name="rwp-scripts" content="server">', preloaderScriptTag(options.rwp_preloader), headScripts].filter(Boolean).join('\n    '),
       bodyStart: bodyScripts,
+      // The page's title, featured image and text, inside the empty app root (server/seoContent.mjs).
+      rootContent: seoBody,
       ...renderTheme(theme),
     };
   } catch {
@@ -157,6 +160,7 @@ const renderTheme = (theme) => {
  */
 async function renderSeoTags(pathname, origin, config, options, app) {
   const { supabaseUrl: baseUrl, supabasePublishableKey: key } = config;
+  const none = { tags: '', body: '' };
 
   try {
     const slug = pathname.replace(/^\/+|\/+$/g, '').replace(/^(posts|pages)\//, '');
@@ -173,9 +177,18 @@ async function renderSeoTags(pathname, origin, config, options, app) {
       page = rows?.[0] || null;
     }
 
-    return buildSeoTags({ page, slug, origin, options, app });
+    // The alt text of the featured (social) image lives in the media library, keyed by its address.
+    let image = null;
+    if (page?.og_image && /^https?:\/\//i.test(page.og_image)) {
+      const found = await get(baseUrl, key, `media?url=eq.${encodeURIComponent(page.og_image)}&select=alt_text,width,height&limit=1`).catch(() => null);
+      image = found?.[0] || null;
+    }
+    return {
+      tags: buildSeoTags({ page, slug, origin, options, app }),
+      body: page && !page.noindex ? buildSeoBody({ page, image }) : '',
+    };
   } catch {
-    return '';
+    return none;
   }
 }
 
@@ -199,8 +212,38 @@ export function buildSeoTags({ page, slug, origin, options, app }) {
     || (slug ? `${cleanOrigin}/${slug}` : cleanOrigin);
   const image = page?.og_image?.trim() || options.site_icon || '';
   const keywords = app.seo?.meta_keywords_enabled === true ? page?.meta_keywords?.trim() || '' : '';
+  // Settings → Site → Site icon. Google reads the <link rel="icon"> and the Organization logo from the HTML,
+  // not from the app, so they are written here. A relative address is made absolute.
+  const iconRaw = String(options.site_icon || options.site_logo || '').trim();
+  const icon = /^https?:\/\//i.test(iconRaw) ? iconRaw : iconRaw.startsWith('/') && !iconRaw.startsWith('//') ? `${cleanOrigin}${iconRaw}` : '';
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite', '@id': `${cleanOrigin}/#website`, url: `${cleanOrigin}/`, name: siteTitle,
+        ...(tagline ? { description: tagline } : {}),
+        publisher: { '@id': `${cleanOrigin}/#organization` },
+      },
+      {
+        '@type': 'Organization', '@id': `${cleanOrigin}/#organization`, name: siteTitle, url: `${cleanOrigin}/`,
+        ...(icon ? { logo: { '@type': 'ImageObject', url: icon, contentUrl: icon } } : {}),
+      },
+      ...(page?.title && slug ? [{
+        '@type': page.is_post ? 'BlogPosting' : 'WebPage', '@id': `${canonical}#page`, url: canonical, name: title,
+        headline: page.title, isPartOf: { '@id': `${cleanOrigin}/#website` },
+        ...(page.og_image ? { image: page.og_image } : {}),
+        ...(page.created_at ? { datePublished: page.created_at } : {}),
+        ...(page.updated_at ? { dateModified: page.updated_at } : {}),
+        ...(page.is_post ? { publisher: { '@id': `${cleanOrigin}/#organization` } } : {}),
+      }] : []),
+    ],
+  };
 
   return [
+    icon && `<link rel="icon" href="${escapeHtml(icon)}">`,
+    icon && `<link rel="apple-touch-icon" href="${escapeHtml(icon)}">`,
+    // "<" is written as \u003c so a page title cannot close the script element.
+    `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`,
     `<title>${escapeHtml(title)}</title>`,
     // Names the software, as WordPress does: a plain, true statement that search engines and site-survey tools read.
     `<meta name="generator" content="${escapeHtml(PLATFORM_NAME)}">`,

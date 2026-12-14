@@ -250,3 +250,14 @@
     padding-top: 40px;
   }
 }
+
+.featured {
+  margin: 0 0 24px;
+}
+
+.featured img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}

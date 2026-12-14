@@ -14,6 +14,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { configureSecuritySettings, refreshSecuritySettings, securitySettings } from './middleware/securitySettings.mjs';
 import { buildSeoTags, categoryAsPage, readSeoSettings } from './seo.mjs';
+import { buildSeoBody, withSeoBody } from './seoContent.mjs';
 import { buildRobots, buildSitemap } from './sitemap.mjs';
 import { normalizeStaticPath, shellTemplateFor, staticFileFor } from './staticPages.mjs';
 
@@ -54,11 +55,13 @@ export async function seoFile(file, { config, origin }) {
 }
 
 /** `shell` with `tags` in place of its placeholder title and `<!--rwp-seo-->`; '' when it has no marker. */
-const withTags = (shell, tags) => {
+const withTags = (shell, tags, body = '') => {
   if (!tags || !shell.includes('<!--rwp-seo-->')) return '';
-  return shell
+  const tagged = shell
     .replace(/\s*<title>[\s\S]*?<\/title>/i, '')
     .replace('<!--rwp-seo-->', () => `${SEO_BUILD_MARKER}\n    ${tags}`);
+  // The page's title, featured image and text for crawlers; not into a static snapshot, which is that already.
+  return body && !/data-rwp-static=/.test(tagged) ? withSeoBody(tagged, body) || tagged : tagged;
 };
 
 /**
@@ -72,6 +75,7 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
   let options;
   let app;
   let categories = [];
+  const mediaByUrl = new Map();
   try {
     const key = config.supabasePublishableKey;
     const base = `${String(config.supabaseUrl).replace(/\/+$/, '')}/rest/v1`;
@@ -87,6 +91,12 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
       signal: AbortSignal.timeout(15_000),
     });
     if (listed.ok) categories = await listed.json();
+    // Alt text for each page's featured image (its social image).
+    const library = await fetchImpl(`${base}/media?select=url,alt_text,width,height&limit=5000`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (library.ok) for (const item of await library.json()) if (item?.url) mediaByUrl.set(item.url, item);
   } catch {
     return [];
   }
@@ -111,7 +121,12 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
       const exists = existsSync(file);
       // A folder the build already has without an index.html belongs to a public/ asset.
       if (address !== '/' && !exists && existsSync(path.dirname(file))) continue;
-      const html = withTags(exists ? await readFile(file, 'utf8') : shell, buildSeoTags({ page, slug, origin, options, app }));
+      const image = page?.og_image ? mediaByUrl.get(page.og_image) || null : null;
+      const html = withTags(
+        exists ? await readFile(file, 'utf8') : shell,
+        buildSeoTags({ page, slug, origin, options, app }),
+        page && !page.noindex ? buildSeoBody({ page, image }) : '',
+      );
       if (!html) continue;
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, html, 'utf8');

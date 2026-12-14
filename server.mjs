@@ -19,6 +19,7 @@ import { handleLicenseLinkRequest, ownsLicenseLinkPath } from './server/licenseL
 import { createSchemaUpdater, handleSchemaUpdateRequest, ownsSchemaUpdatePath } from './server/schemaRoutes.mjs';
 import { diskSources } from './server/schemaSources.mjs';
 import { renderDocumentInjections, renderEditorInjections } from './server/seo.mjs';
+import { withSeoBody } from './server/seoContent.mjs';
 import { htmlTemplateFor, shellTemplateFor, STATIC_SHELL_FILE } from './server/staticPages.mjs';
 import { handlePluginRequest, resolveOrigin } from './server/plugins.mjs';
 import { authorizePluginManager, deletePluginFolder, listPluginFolders, readActivePluginIds } from './server/pluginFiles.mjs';
@@ -383,7 +384,7 @@ const renderIndex = async (request, filePath, seoPath, config) => {
   const isAdmin = seoPath.replace(/\/+$/, '') === '/admin';
   const isEditor = isAdmin || seoPath.startsWith('/builder/');
   const { origin } = publicSite(request);
-  const { head, bodyStart, headEnd = '', bodyEnd = '' } = isEditor
+  const { head, bodyStart, headEnd = '', bodyEnd = '', rootContent = '' } = isEditor
     ? await renderEditorInjections(config)
     : await renderDocumentInjections(seoPath, origin, config);
   // The injected block carries its own <title>; leaving the placeholder one in place
@@ -400,6 +401,8 @@ const renderIndex = async (request, filePath, seoPath, config) => {
     .replace('<!--rwp-seo-->', () => head);
   // Anchored to </head> so a "<body" inside a <head> script is not mistaken for the real tag.
   if (bodyStart) withSeo = withSeo.replace(/<\/head>\s*<body[^>]*>/i, (tag) => `${tag}\n    ${bodyStart}`);
+  // The page's own text for crawlers and "View source". A static snapshot (Static Pages plugin) already is that.
+  if (rootContent && !withSeo.includes('data-rwp-static=')) withSeo = withSeoBody(withSeo, rootContent) || withSeo;
   // The live config, over whatever the build baked in. The literal `=null;` marker is the usual case,
   // but a build can also have written a real object (`vite.config.js` resolves the same config the
   // environment describes), and the config this process reads is the one that must win there too — it is

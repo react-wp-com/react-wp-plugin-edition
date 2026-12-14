@@ -421,13 +421,36 @@ export function AreaOptions({ area, layout, dispatch, moderation, onModerationCh
 }) {
   const set = (options: Record<string, unknown>) => dispatch({ type: 'setOptions', area, options });
   let body: ReactNode = null;
-  if (area === 'header' || area === 'sidebar') {
-    const options = layout[area].options;
+  if (area === 'header') {
+    const options = layout.header.options;
     body = (
       <label className={styles.checkRow}>
         <input type="checkbox" checked={options.sticky} onChange={(event) => set({ sticky: event.target.checked })} />
-        <span>Sticky {area}<span className={styles.help}>{area === 'header' ? 'Stays at the top of the window while scrolling.' : 'Stays in view while the content scrolls (desktop only).'}</span></span>
+        <span>Sticky header<span className={styles.help}>Stays at the top of the window while scrolling.</span></span>
       </label>
+    );
+  } else if (area === 'sidebar') {
+    const options = layout.sidebar.options;
+    const setBehavior = (behavior: 'scroll' | 'sticky' | 'fixed') => set({ behavior, sticky: behavior !== 'scroll' });
+    body = (
+      <>
+        <label className={styles.inlineField}>Side
+          <select value={options.side} onChange={(event) => set({ side: event.target.value })}>
+            <option value="default">Same as Page index → Sidebar position</option>
+            <option value="right">Right</option>
+            <option value="left">Left</option>
+          </select>
+          <span className={styles.help}>Applies to the home page, posts and pages with Show sidebar ticked. On a phone the sidebar always goes below the content.</span>
+        </label>
+        <label className={styles.checkRow}>
+          <input type="checkbox" checked={options.behavior === 'sticky'} onChange={(event) => setBehavior(event.target.checked ? 'sticky' : 'scroll')} />
+          <span>Sticky sidebar<span className={styles.help}>Follows the reader down the page while the content scrolls, and stops where the content ends (desktop only).</span></span>
+        </label>
+        <label className={styles.checkRow}>
+          <input type="checkbox" checked={options.behavior === 'fixed'} onChange={(event) => setBehavior(event.target.checked ? 'fixed' : 'scroll')} />
+          <span>Fixed sidebar<span className={styles.help}>Always in view. A tall sidebar scrolls inside itself. Untick both for a sidebar that scrolls away with the page.</span></span>
+        </label>
+      </>
     );
   } else if (area === 'footer') {
     body = (

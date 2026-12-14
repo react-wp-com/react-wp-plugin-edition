@@ -13,7 +13,7 @@ import ContentRenderer from './ContentRenderer';
 import { BlockFrame } from './theme/ThemeLayoutRenderer';
 import { applyMeta, buildMeta } from '../lib/seo';
 import { useAppSettings } from '../lib/appSettings';
-import { cleanUrl, fillPlaceholders, useTheme, type IndexOptions, type ThemeBlock } from '../lib/theme';
+import { cleanUrl, fillPlaceholders, sidebarSideOf, useTheme, type IndexOptions, type ThemeBlock } from '../lib/theme';
 import styles from './PublicHome.module.css';
 import { rwp } from '../lib/rwp';
 import { signOutAndRedirect } from '../lib/account';
@@ -294,7 +294,7 @@ export default function PublicHome({ onReconfigure }: { onReconfigure?: () => vo
           if (segment.full) return <div key={index} className="rwpt-index-full">{frames(segment.blocks)}</div>;
           if (index !== sidebarSegment) return <div key={index} className="rwpt-index-main">{frames(segment.blocks)}</div>;
           return (
-            <div key={index} className={`${styles.grid} rwpt-grid rwpt-sidebar-${options.sidebar_position}`}>
+            <div key={index} className={`${styles.grid} rwpt-grid rwpt-sidebar-${sidebarSideOf(theme.layout)}`}>
               <div className="rwpt-index-main">{frames(segment.blocks)}</div>
               <PublicSidebar recentPosts={recentPosts} search={search} onSearch={setSearch} />
             </div>

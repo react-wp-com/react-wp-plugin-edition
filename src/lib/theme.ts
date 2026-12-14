@@ -284,7 +284,14 @@ export const defaultBlockStyle: BlockStyle = {
 
 export interface HeaderOptions { sticky: boolean }
 export interface FooterOptions { columns: number }
-export interface SidebarOptions { sticky: boolean }
+export interface SidebarOptions {
+  /** Kept for older readers: true for every behaviour except 'scroll'. */
+  sticky: boolean;
+  /** 'scroll' moves with the page; 'sticky' follows the reader down the content; 'fixed' stays in view and scrolls inside itself when tall. */
+  behavior: 'scroll' | 'sticky' | 'fixed';
+  /** 'default' follows the Page index sidebar position. */
+  side: 'default' | 'left' | 'right';
+}
 export interface CommentsOptions {
   show_avatars: boolean;
   nested_replies: boolean;
@@ -296,6 +303,13 @@ export interface IndexOptions {
   sidebar_position: 'right' | 'left' | 'hidden';
   pagination_style: 'numbered' | 'prev-next' | 'load-more';
 }
+
+/** Which side the sidebar shows on: its own choice, else the Page index "Sidebar position". */
+export const sidebarSideOf = (layout: Pick<ThemeLayout, 'sidebar' | 'index'>): 'left' | 'right' => {
+  const own = layout.sidebar.options.side;
+  if (own === 'left' || own === 'right') return own;
+  return layout.index.options.sidebar_position === 'left' ? 'left' : 'right';
+};
 
 export interface AreaLayout<O> {
   containers: ThemeContainer[];
@@ -387,7 +401,7 @@ export const defaultAreaLayout = (area: ThemeAreaId): AnyAreaLayout => {
     case 'sidebar':
       return {
         containers: [{ id: 'main', blocks: [block('default-sidebar-widgets', 'widget-area', { source: 'sidebar' })] }],
-        options: { sticky: false },
+        options: { sticky: false, behavior: 'scroll', side: 'default' },
       };
     case 'comments':
       return {
@@ -482,7 +496,10 @@ const normalizeOptions = (area: ThemeAreaId, raw: unknown): AnyAreaLayout['optio
   switch (area) {
     case 'header': return { sticky: options.sticky === true };
     case 'footer': return { columns: clampInt(options.columns, 1, maxFooterColumns, 1) };
-    case 'sidebar': return { sticky: options.sticky === true };
+    case 'sidebar': {
+      const behavior = pick(options.behavior, ['scroll', 'sticky', 'fixed'] as const, options.sticky === true ? 'sticky' : 'scroll');
+      return { sticky: behavior !== 'scroll', behavior, side: pick(options.side, ['default', 'left', 'right'] as const, 'default') };
+    }
     case 'comments': return {
       show_avatars: options.show_avatars !== false,
       nested_replies: options.nested_replies !== false,

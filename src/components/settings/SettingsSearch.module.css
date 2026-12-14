@@ -62,6 +62,7 @@
 }
 
 .group {
+  display: block;
   padding: 8px 10px 4px;
   color: #94a3b8;
   font-size: 0.7rem;
@@ -71,7 +72,9 @@
 }
 
 .option {
-  display: block;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
   width: 100%;
   border: 0;
   border-radius: 8px;
@@ -86,6 +89,20 @@
 .option:hover,
 .optionActive {
   background: #eef2ff;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.thumb {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #f1f5f9;
 }
 
 .name {

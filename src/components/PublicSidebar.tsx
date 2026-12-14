@@ -30,7 +30,8 @@ export default function PublicSidebar({ recentPosts = [], search, onSearch }: Pu
       .catch(() => setAreas({ sidebar: [], footer: [] }));
   }, []);
 
-  const className = `${styles.sidebar} rwp-sidebar${theme.layout.sidebar.options.sticky ? ' rwpt-sidebar-sticky' : ''}`;
+  const behavior = theme.layout.sidebar.options.behavior;
+  const className = `${styles.sidebar} rwp-sidebar${behavior === 'sticky' ? ' rwpt-sidebar-sticky' : behavior === 'fixed' ? ' rwpt-sidebar-fixed' : ''}`;
   if (areas === null) return <aside className={className} aria-label="Sidebar" />;
 
   const renderWidgetArea = (source: 'sidebar' | 'footer') => {

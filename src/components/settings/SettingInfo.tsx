@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { settingInfoById } from '../../lib/settingsInfo';
+import type { SettingInfoEntry } from '../../lib/settingsInfo/types';
 import { settingsTabById } from '../../lib/settingsInfo/tabs';
 import styles from './SettingInfo.module.css';
 
@@ -13,12 +14,27 @@ function inline(text: string) {
 }
 
 /**
+ * Help written where it is used, for a setting outside the catalogue (a plugin's own screen). `where` is the line
+ * under the title, e.g. "Chat → General"; `id` is optional and only labels the button for the search jump.
+ */
+export interface InlineInfo {
+  id?: string;
+  label: string;
+  where: string;
+  summary: string;
+  steps?: string[];
+  tips?: string[];
+}
+
+/**
  * The ⓘ beside a setting. Hover or focus it to read what the setting does, how to set it and what to
  * watch out for; click (or tap) to keep the card open, Escape to close it. The text comes from the
  * settings catalogue by `id`, the same entries the Settings search looks through.
  */
-export default function SettingInfo({ id }: { id: string }) {
-  const entry = settingInfoById(id);
+export default function SettingInfo({ id, inline: own }: { id?: string; inline?: InlineInfo }) {
+  const entry: Pick<SettingInfoEntry, 'label' | 'summary' | 'steps' | 'tips'> & { tab?: string; group?: string } | undefined = own
+    ? { label: own.label, summary: own.summary, steps: own.steps, tips: own.tips }
+    : id ? settingInfoById(id) : undefined;
   const [hover, setHover] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [style, setStyle] = useState<CSSProperties>({ visibility: 'hidden' });
@@ -70,7 +86,7 @@ export default function SettingInfo({ id }: { id: string }) {
   }, [open, place]);
 
   if (!entry) return null;
-  const tab = settingsTabById(entry.tab);
+  const tab = entry.tab ? settingsTabById(entry.tab) : undefined;
 
   const toggle = (event: MouseEvent) => {
     // The button sits inside <label>s: a click must not toggle the checkbox or focus the field.
@@ -88,7 +104,7 @@ export default function SettingInfo({ id }: { id: string }) {
         aria-label={`About “${entry.label}”`}
         aria-expanded={open}
         aria-controls={open ? cardId : undefined}
-        data-setting-id={id}
+        data-setting-id={id || own?.id}
         onClick={toggle}
         onMouseEnter={enter}
         onMouseLeave={leave}
@@ -108,7 +124,7 @@ export default function SettingInfo({ id }: { id: string }) {
           onMouseLeave={leave}
         >
           <p className={styles.title}>{entry.label}</p>
-          <p className={styles.where}>Settings → {tab?.label || entry.tab} → {entry.group}</p>
+          <p className={styles.where}>{own ? own.where : `Settings → ${tab?.label || entry.tab} → ${entry.group}`}</p>
           <p className={styles.summary}>{inline(entry.summary)}</p>
           {entry.steps && entry.steps.length > 0 && (
             <>
@@ -131,6 +147,6 @@ export default function SettingInfo({ id }: { id: string }) {
 }
 
 /** A setting's label text with its ⓘ beside it. Use it in place of the bare label text. */
-export function SettingLabel({ id, children }: { id: string; children: ReactNode }) {
-  return <span className={styles.label}>{children}<SettingInfo id={id} /></span>;
+export function SettingLabel({ id, info, children }: { id?: string; info?: InlineInfo; children: ReactNode }) {
+  return <span className={styles.label}>{children}<SettingInfo id={id} inline={info} /></span>;
 }

@@ -9,7 +9,7 @@ import { resolveExcerpt } from '../lib/excerpt';
 import { defaultSettings, loadSettings, type SiteSettings } from '../lib/settings';
 import { applyMeta, buildMeta } from '../lib/seo';
 import { defaultAppSettings, loadAppSettings, useAppSettings } from '../lib/appSettings';
-import { useTheme } from '../lib/theme';
+import { sidebarSideOf, useTheme } from '../lib/theme';
 import PublicLayout from './PublicLayout';
 import PublicSidebar from './PublicSidebar';
 import ContentRenderer from './ContentRenderer';
@@ -129,6 +129,20 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
       : { kind: '404' });
   }, [loading, page]);
 
+  // The featured image is the page's social image (pages have no separate column). Its alt text is the media
+  // library's, as in the HTML the server sends (server/seoContent.mjs); the title when there is none.
+  const featuredSrc = /^(?:https?:\/\/|\/(?!\/))[^\s"'<>\\]+$/i.test(page?.og_image || '') ? page!.og_image! : '';
+  const [featuredAlt, setFeaturedAlt] = useState('');
+  useEffect(() => {
+    setFeaturedAlt('');
+    if (!featuredSrc) return undefined;
+    let mounted = true;
+    void client.from('media').select('alt_text').eq('url', featuredSrc).limit(1).then(({ data }) => {
+      if (mounted) setFeaturedAlt(String(data?.[0]?.alt_text || '').trim());
+    });
+    return () => { mounted = false; };
+  }, [featuredSrc]);
+
   const canEdit = canManageAllPosts(role) || Boolean(page?.author_id && page.author_id === userId);
   const containerClass = page?.layout === 'full'
     ? styles.containerFull
@@ -163,6 +177,11 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
       </p>
       {/* A hidden title stays in the document for screen readers and the page outline. */}
       <h1 id="content-heading" className={showTitle ? undefined : styles.srOnly}>{filterTitle(page.title, page)}</h1>
+      {featuredSrc && (
+        <figure className={styles.featured}>
+          <img src={featuredSrc} alt={featuredAlt || page.title} />
+        </figure>
+      )}
       {page.excerpt && <p>{filterExcerpt(resolveExcerpt(page, excerptLength, settings.excerpt_unit), page)}</p>}
       <ContentRenderer
         className={styles.content}
@@ -210,7 +229,7 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
           <EngagementTargetProvider value={{ targetType: 'page', targetId: page.id, authorId: page.author_id || null, categoryId: page.category_id || null }}>
             {withSidebar ? (
               // The page decides whether it has a sidebar; the theme decides which side. "Hidden" is for the index only.
-              <div className={`${styles.grid} rwpt-grid rwpt-sidebar-${theme.layout.index.options.sidebar_position === 'left' ? 'left' : 'right'}`}>
+              <div className={`${styles.grid} rwpt-grid rwpt-sidebar-${sidebarSideOf(theme.layout)}`}>
                 {article}
                 <PublicSidebar />
               </div>

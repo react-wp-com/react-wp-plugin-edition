@@ -527,6 +527,16 @@ function InstalledDashboard({ supabase, onReconfigure }: { supabase: Client; onR
       onViewSite={() => { window.location.href = '/'; }}
       viewPage={editingPage ? pageViewLink(editingPage) : undefined}
       viewSiteTarget={viewSiteTarget}
+      onOpenPage={(id) => {
+        // A search result: open that page or post in the editor.
+        void supabase.from('pages').select('*').eq('id', id).maybeSingle().then(({ data }) => {
+          if (data) {
+            setRequested({ section: 'content', subsection: 'all' });
+            setEditingPage(data as import('./lib/types').Page);
+            window.scrollTo(0, 0);
+          } else navigate('content', 'all');
+        });
+      }}
     >
       {/* Plugins add banners, notices or extra tools around any admin screen. */}
       <HookSlot name="admin_before_content" args={{ section, subsection, role }} />

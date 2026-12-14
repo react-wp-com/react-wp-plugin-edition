@@ -16,6 +16,8 @@ const roleEmoji: Record<UserRole, string> = {
 import type { AdminNavItem } from '../lib/adminNavigation';
 import type { SiteBranding, ViewSiteTarget } from '../lib/settings';
 import AdminToolbar from './AdminToolbar';
+import AdminSearch from './AdminSearch';
+import { useAdminReveal } from '../lib/adminReveal';
 
 interface AdminLayoutProps {
   children: ReactNode;
@@ -34,6 +36,8 @@ interface AdminLayoutProps {
   dashboardBadge?: number;
   /** Settings → Accounts → "View site opens": the same tab, or a new one. */
   viewSiteTarget?: ViewSiteTarget;
+  /** Opens a page or post in the editor (a search result). */
+  onOpenPage?: (id: string | number) => void;
 }
 
 export default function AdminLayout({
@@ -50,8 +54,11 @@ export default function AdminLayout({
   viewPage,
   dashboardBadge = 0,
   viewSiteTarget,
+  onOpenPage,
 }: AdminLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Finishes a jump from the search to a setting once its screen is drawn.
+  useAdminReveal(`${activeSection}:${activeSubsection}`);
   const active = navigation.find((item) => item.id === activeSection);
   const activeSub = active?.submenu?.find((sub) => sub.id === activeSubsection);
 
@@ -187,7 +194,11 @@ export default function AdminLayout({
               </span>
             </div>
           </header>
-          <main className={`${styles.main} rwp-admin-screen`}>{children}</main>
+          <main className={`${styles.main} rwp-admin-screen`}>
+            {/* First on every admin screen: one search for settings, screens, plugins, content and media. */}
+            <AdminSearch navigation={navigation} onNavigate={navigate} onOpenPage={onOpenPage} />
+            {children}
+          </main>
         </div>
       </div>
     </div>
