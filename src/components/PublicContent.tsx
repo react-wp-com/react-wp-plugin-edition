@@ -19,6 +19,7 @@ import styles from './PublicHome.module.css';
 import { rwp } from '../lib/rwp';
 import { accountIdKey, accountPages, signOutAndRedirect } from '../lib/account';
 import { useRecordView } from '../lib/engagement';
+import { markAppReady } from '../lib/seoShell';
 import EngagementBar from './engagement/EngagementBar';
 import { EngagementTargetProvider } from './engagement/context';
 
@@ -121,6 +122,9 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
   // Counted for every published page, whichever renderer draws it (classic, builder, template).
   useRecordView('page', page?.id, Boolean(page && page.status === 'published' && !previewing));
 
+  // The server's plain-HTML copy of this page gives way to the app once the page is drawn (index.html).
+  useEffect(() => { if (!loading) markAppReady(); }, [loading]);
+
   // What is on screen, for WordPress's conditional tags (rwp_is_single(), rwp_is_page(), rwp_is_404()).
   useEffect(() => {
     if (loading) return;
@@ -179,7 +183,7 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
       <h1 id="content-heading" className={showTitle ? undefined : styles.srOnly}>{filterTitle(page.title, page)}</h1>
       {featuredSrc && (
         <figure className={styles.featured}>
-          <img src={featuredSrc} alt={featuredAlt || page.title} />
+          <img src={featuredSrc} alt={featuredAlt || page.title} fetchPriority="high" decoding="async" />
         </figure>
       )}
       {page.excerpt && <p>{filterExcerpt(resolveExcerpt(page, excerptLength, settings.excerpt_unit), page)}</p>}

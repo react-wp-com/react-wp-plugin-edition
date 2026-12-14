@@ -1,5 +1,5 @@
 /**
- * The page's own content, written into the HTML the server sends (inside <div id="root">), so that
+ * The page's own content, written into the HTML the server sends (after <div id="root">), so that
  * "View source", search crawlers and link scrapers read the page without running JavaScript.
  *
  * Order is the SEO order: the <h1> title, the featured image, the image's alt text as a paragraph, then
@@ -7,7 +7,7 @@
  * document and is moved with CSS only (`.rwpt-sidebar-left > aside { order: -1 }`), so the source order stays
  * content-first whichever side it is shown on.
  *
- * React replaces this block when the app starts (createRoot clears #root), so it is never shown twice.
+ * It sits after #root and index.html hides it once the app has drawn the page (`rwp-app-ready`), so it is never shown twice.
  * The HTML here comes from the database and may have been written by a contributor, so it passes through
  * a strict allow-list first: no scripts, styles, frames, forms, event handlers or `javascript:` links.
  */
@@ -110,16 +110,41 @@ const safeImageUrl = (value) => {
   return /^(?:https?:\/\/|\/(?!\/))[^\s"'<>\\]+$/i.test(url) ? url : '';
 };
 
+/** Menu links from Menus → Menus (`menu_links`): a label and an address on this site or https. */
+export const safeMenu = (raw) => {
+  let list = raw;
+  if (typeof raw === 'string') {
+    try { list = JSON.parse(raw); } catch { list = []; }
+  }
+  return (Array.isArray(list) ? list : [])
+    .filter((link) => link && typeof link.label === 'string' && typeof link.url === 'string')
+    .map((link) => ({ name: link.label.trim().slice(0, 80), url: link.url.trim() }))
+    .filter((link) => link.name && /^(?:https?:\/\/|\/(?!\/))[^\s"'<>\\]*$/i.test(link.url))
+    .slice(0, 30);
+};
+
 /**
- * The block for one page, post or archive. `image` is `{ alt, width, height }` from the media library for the
- * page's social image, when it is there; the alt text falls back to the page title, as an image must say
- * something.
+ * The block for one page, post or archive, with the landmarks a crawler looks for: <header> with the site name and
+ * the main <nav>, <main> with a breadcrumb <nav> and the <article>, and a <footer>. `image` is `{ alt_text, width,
+ * height }` from the media library for the page's social image, when it is there; the alt text falls back to the
+ * page title, as an image must say something. `site` is `{ title, menu, category }`.
  *
  * @returns {string} '' when there is no title to write
  */
-export function buildSeoBody({ page, image = null }) {
+export function buildSeoBody({ page, image = null, site = {} }) {
   const title = String(page?.title ?? '').trim();
   if (!title) return '';
+  const siteTitle = String(site.title || '').trim();
+  const menu = safeMenu(site.menu);
+  const category = site.category?.slug && site.category?.name ? site.category : null;
+  const crumbs = [
+    siteTitle && { name: siteTitle, url: '/' },
+    category && { name: category.name, url: `/category/${encodeURIComponent(category.slug)}` },
+    { name: title, url: '' },
+  ].filter(Boolean);
+  const anchor = (item) => (item.url
+    ? `<a href="${escapeHtml(item.url)}"${/^https?:/i.test(item.url) ? ' rel="noopener"' : ''}>${escapeHtml(item.name)}</a>`
+    : escapeHtml(item.name));
   const src = safeImageUrl(page.og_image);
   const alt = String(image?.alt_text || '').trim() || title;
   const dimension = (name, value) => (Number.isInteger(value) && value > 0 && value < 20000 ? ` ${name}="${value}"` : '');
@@ -129,19 +154,32 @@ export function buildSeoBody({ page, image = null }) {
   const description = !content && page.meta_description ? `<p>${escapeHtml(String(page.meta_description).trim())}</p>` : '';
   return [
     '<div id="rwp-seo-content">',
+    (siteTitle || menu.length) && '<header>',
+    siteTitle && `<p><a href="/">${escapeHtml(siteTitle)}</a></p>`,
+    menu.length && `<nav aria-label="Main menu"><ul>${menu.map((item) => `<li>${anchor(item)}</li>`).join('')}</ul></nav>`,
+    (siteTitle || menu.length) && '</header>',
+    '<main>',
+    crumbs.length > 1 && `<nav aria-label="Breadcrumb"><ol>${crumbs.map((item) => `<li>${anchor(item)}</li>`).join('')}</ol></nav>`,
     `<article${page.is_post ? ' itemscope itemtype="https://schema.org/BlogPosting"' : ''}>`,
     `<h1>${escapeHtml(title)}</h1>`,
-    src && `<figure><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${width}${height} loading="eager" /></figure>`,
+    src && `<figure><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${width}${height} fetchpriority="high" decoding="async" /></figure>`,
     src && `<p>${escapeHtml(alt)}</p>`,
     description,
     content && `<div>${content}</div>`,
     '</article>',
+    '</main>',
+    siteTitle && `<footer><p>© ${new Date().getFullYear()} ${escapeHtml(siteTitle)}</p></footer>`,
     '</div>',
   ].filter(Boolean).join('\n');
 }
 
-/** `shell` with `body` written inside its empty app root. '' when the shell has no such root. */
+/**
+ * `shell` with `body` written after its empty app root. It stays visible, and the app stays hidden, until the app has
+ * drawn the page (`rwp-app-ready` on <html>, src/lib/seoShell.ts; the rules are in index.html). It is a sibling of
+ * #root, not inside it, so React's first render cannot wipe it before the page is ready. '' when the shell has no
+ * such root.
+ */
 export function withSeoBody(shell, body) {
   if (!body || !String(shell).includes('<div id="root"></div>')) return '';
-  return String(shell).replace('<div id="root"></div>', () => `<div id="root">${body}</div>`);
+  return String(shell).replace('<div id="root"></div>', () => `<div id="root"></div>\n    ${body}`);
 }

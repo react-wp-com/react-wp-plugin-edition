@@ -399,6 +399,8 @@ const renderIndex = async (request, filePath, seoPath, config) => {
     .replace(/<\/body>/i, () => (bodyEnd ? `  ${bodyEnd}\n  </body>` : '</body>'));
   let withSeo = (head.includes('<title>') ? themed.replace(/\s*<title>.*?<\/title>/i, '') : themed)
     .replace('<!--rwp-seo-->', () => head);
+  // The site icon chosen in Settings → Site replaces the built-in favicon, so crawlers see one icon, not two.
+  if (/<link rel="icon" href=/i.test(head)) withSeo = withSeo.replace(/\s*<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"\s*\/?>/i, '');
   // Anchored to </head> so a "<body" inside a <head> script is not mistaken for the real tag.
   if (bodyStart) withSeo = withSeo.replace(/<\/head>\s*<body[^>]*>/i, (tag) => `${tag}\n    ${bodyStart}`);
   // The page's own text for crawlers and "View source". A static snapshot (Static Pages plugin) already is that.

@@ -11,6 +11,7 @@ import SiteTemplate from './SiteTemplate';
 import LiveSearch from './LiveSearch';
 import EngagementBar from './engagement/EngagementBar';
 import FollowButton from './engagement/FollowButton';
+import { markAppReady } from '../lib/seoShell';
 import styles from './PublicHome.module.css';
 
 interface ArchivePost { id: number; title: string; slug: string; excerpt: string | null; content: string | null; created_at: string }
@@ -46,6 +47,7 @@ function DefaultArchive({ archive }: { archive: RwpArchive }) {
   const { locale, t } = useTranslation();
 
   const archiveKey = JSON.stringify(archive);
+  useEffect(() => { if (!state.loading) markAppReady(); }, [state.loading]);
   useEffect(() => {
     let active = true;
     const archive = JSON.parse(archiveKey) as RwpArchive;
@@ -134,6 +136,11 @@ function DefaultArchive({ archive }: { archive: RwpArchive }) {
 }
 
 export default function PublicArchive({ archive }: { archive: RwpArchive }) {
+  // A published archive template draws itself; give it a moment, then the server's plain-HTML copy gives way.
+  useEffect(() => {
+    const timer = window.setTimeout(markAppReady, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
     <PublicChrome>
       <SiteTemplate types={archiveTemplateTypes(archive)} archive={archive} fallback={<DefaultArchive archive={archive} />} />

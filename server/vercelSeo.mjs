@@ -57,9 +57,11 @@ export async function seoFile(file, { config, origin }) {
 /** `shell` with `tags` in place of its placeholder title and `<!--rwp-seo-->`; '' when it has no marker. */
 const withTags = (shell, tags, body = '') => {
   if (!tags || !shell.includes('<!--rwp-seo-->')) return '';
-  const tagged = shell
+  let tagged = shell
     .replace(/\s*<title>[\s\S]*?<\/title>/i, '')
     .replace('<!--rwp-seo-->', () => `${SEO_BUILD_MARKER}\n    ${tags}`);
+  // The site icon chosen in Settings → Site replaces the built-in favicon.
+  if (/<link rel="icon" href=/i.test(tags)) tagged = tagged.replace(/\s*<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"\s*\/?>/i, '');
   // The page's title, featured image and text for crawlers; not into a static snapshot, which is that already.
   return body && !/data-rwp-static=/.test(tagged) ? withSeoBody(tagged, body) || tagged : tagged;
 };
@@ -86,7 +88,7 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
     if (!response.ok) return [];
     rows = await response.json();
     ({ options, app } = await readSeoSettings(config, fetchImpl));
-    const listed = await fetchImpl(`${base}/categories?select=name,slug,description&limit=1000`, {
+    const listed = await fetchImpl(`${base}/categories?select=id,name,slug,description&limit=1000`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(15_000),
     });
@@ -121,11 +123,12 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
       const exists = existsSync(file);
       // A folder the build already has without an index.html belongs to a public/ asset.
       if (address !== '/' && !exists && existsSync(path.dirname(file))) continue;
+      const category = page?.category_id ? (Array.isArray(categories) ? categories : []).find((row) => String(row.id) === String(page.category_id)) || null : null;
       const image = page?.og_image ? mediaByUrl.get(page.og_image) || null : null;
       const html = withTags(
         exists ? await readFile(file, 'utf8') : shell,
-        buildSeoTags({ page, slug, origin, options, app }),
-        page && !page.noindex ? buildSeoBody({ page, image }) : '',
+        buildSeoTags({ page, slug, origin, options, app, category }),
+        page && !page.noindex ? buildSeoBody({ page, image, site: { title: options.site_title, menu: options.menu_links, category } }) : '',
       );
       if (!html) continue;
       await mkdir(path.dirname(file), { recursive: true });

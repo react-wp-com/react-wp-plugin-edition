@@ -13,6 +13,7 @@ import ContentRenderer from './ContentRenderer';
 import { BlockFrame } from './theme/ThemeLayoutRenderer';
 import { applyMeta, buildMeta } from '../lib/seo';
 import { useAppSettings } from '../lib/appSettings';
+import { markAppReady } from '../lib/seoShell';
 import { cleanUrl, fillPlaceholders, sidebarSideOf, useTheme, type IndexOptions, type ThemeBlock } from '../lib/theme';
 import styles from './PublicHome.module.css';
 import { rwp } from '../lib/rwp';
@@ -97,6 +98,7 @@ export default function PublicHome({ onReconfigure }: { onReconfigure?: () => vo
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('s') || '');
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  useEffect(() => { if (!loading) markAppReady(); }, [loading]);
   const [error, setError] = useState('');
   const [adminEmail, setAdminEmail] = useState<string>();
   const [userRole, setUserRole] = useState<UserRole>('subscriber');

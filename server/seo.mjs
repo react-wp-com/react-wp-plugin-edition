@@ -44,7 +44,7 @@ const get = async (baseUrl, key, path) => {
 };
 
 const optionsMap = async (baseUrl, key) => {
-  const rows = await get(baseUrl, key, 'options?select=option_name,option_value&option_name=in.(site_title,site_tagline,site_description,site_icon,site_logo,home_page_id,rwp_app_settings,rwp_preloader,cookie_consent_enabled,cookie_consent_scripts_category)');
+  const rows = await get(baseUrl, key, 'options?select=option_name,option_value&option_name=in.(site_title,site_tagline,site_description,site_icon,site_logo,menu_links,home_page_id,rwp_app_settings,rwp_preloader,cookie_consent_enabled,cookie_consent_scripts_category)');
   return (rows || []).reduce((result, row) => {
     result[row.option_name] = row.option_value;
     return result;
@@ -63,7 +63,7 @@ const readAppSettings = (value) => {
 /** The site-wide values `buildSeoTags` needs, for a caller that renders many pages (`vercelSeo.mjs`). */
 export async function readSeoSettings(config, fetchImpl = globalThis.fetch) {
   const key = config.supabasePublishableKey;
-  const response = await fetchImpl(`${config.supabaseUrl.replace(/\/$/, '')}/rest/v1/options?select=option_name,option_value&option_name=in.(site_title,site_tagline,site_description,site_icon,site_logo,home_page_id,rwp_app_settings)`, {
+  const response = await fetchImpl(`${config.supabaseUrl.replace(/\/$/, '')}/rest/v1/options?select=option_name,option_value&option_name=in.(site_title,site_tagline,site_description,site_icon,site_logo,menu_links,home_page_id,rwp_app_settings)`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
     signal: AbortSignal.timeout(15_000),
   });
@@ -183,9 +183,15 @@ async function renderSeoTags(pathname, origin, config, options, app) {
       const found = await get(baseUrl, key, `media?url=eq.${encodeURIComponent(page.og_image)}&select=alt_text,width,height&limit=1`).catch(() => null);
       image = found?.[0] || null;
     }
+    // A post's category: the breadcrumb and its structured data name it.
+    let postCategory = null;
+    if (page?.category_id) {
+      const found = await get(baseUrl, key, `categories?id=eq.${encodeURIComponent(page.category_id)}&select=name,slug&limit=1`).catch(() => null);
+      postCategory = found?.[0] || null;
+    }
     return {
-      tags: buildSeoTags({ page, slug, origin, options, app }),
-      body: page && !page.noindex ? buildSeoBody({ page, image }) : '',
+      tags: buildSeoTags({ page, slug, origin, options, app, category }),
+      body: page && !page.noindex ? buildSeoBody({ page, image, site: { title: options.site_title, menu: options.menu_links, category } }) : '',
     };
   } catch {
     return none;
@@ -199,7 +205,7 @@ export const categoryAsPage = (category, options) => ({
 });
 
 /** The meta tags for one page (`page` null: an address with no page of its own). `slug` '' is the homepage. */
-export function buildSeoTags({ page, slug, origin, options, app }) {
+export function buildSeoTags({ page, slug, origin, options, app, category = null }) {
   const siteTitle = options.site_title || 'React-WP';
   const tagline = options.site_tagline || options.site_description || '';
   const cleanOrigin = origin.replace(/\/$/, '');
@@ -228,6 +234,15 @@ export function buildSeoTags({ page, slug, origin, options, app }) {
         '@type': 'Organization', '@id': `${cleanOrigin}/#organization`, name: siteTitle, url: `${cleanOrigin}/`,
         ...(icon ? { logo: { '@type': 'ImageObject', url: icon, contentUrl: icon } } : {}),
       },
+      // Home › Category › Page, the same trail the visible breadcrumb shows (server/seoContent.mjs).
+      ...(page?.title && slug ? [{
+        '@type': 'BreadcrumbList', '@id': `${canonical}#breadcrumb`,
+        itemListElement: [
+          { name: siteTitle, item: `${cleanOrigin}/` },
+          ...(category?.slug && category?.name ? [{ name: category.name, item: `${cleanOrigin}/category/${encodeURIComponent(category.slug)}` }] : []),
+          { name: page.title, item: canonical },
+        ].map((entry, index) => ({ '@type': 'ListItem', position: index + 1, ...entry })),
+      }] : []),
       ...(page?.title && slug ? [{
         '@type': page.is_post ? 'BlogPosting' : 'WebPage', '@id': `${canonical}#page`, url: canonical, name: title,
         headline: page.title, isPartOf: { '@id': `${cleanOrigin}/#website` },
@@ -249,7 +264,12 @@ export function buildSeoTags({ page, slug, origin, options, app }) {
     `<meta name="generator" content="${escapeHtml(PLATFORM_NAME)}">`,
     description && `<meta name="description" content="${escapeHtml(description)}">`,
     keywords && `<meta name="keywords" content="${escapeHtml(keywords)}">`,
-    page?.noindex && '<meta name="robots" content="noindex, nofollow">',
+    page?.noindex
+      ? '<meta name="robots" content="noindex, nofollow">'
+      // Allows large image previews and full snippets in results and Discover.
+      : '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">',
+    // The featured image is usually the largest thing on screen: start fetching it before the app runs.
+    !page?.noindex && /^(?:https?:\/\/|\/(?!\/))[^\s"'<>\\]+$/i.test(page?.og_image || '') && `<link rel="preload" as="image" href="${escapeHtml(page.og_image)}" fetchpriority="high">`,
     `<link rel="canonical" href="${escapeHtml(canonical)}">`,
     `<meta property="og:site_name" content="${escapeHtml(siteTitle)}">`,
     `<meta property="og:title" content="${escapeHtml(page?.og_title?.trim() || title)}">`,
