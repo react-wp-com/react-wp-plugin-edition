@@ -10,6 +10,9 @@ export interface Post {
   author_id?: string | null;
   created_at: string;
   updated_at: string;
+  /** Featured image (the page's og_image) and its alt text; only the post lists ask for them. */
+  og_image?: string | null;
+  featured_image_alt?: string | null;
 }
 
 export interface PostInput {

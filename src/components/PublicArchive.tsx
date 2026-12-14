@@ -12,9 +12,10 @@ import LiveSearch from './LiveSearch';
 import EngagementBar from './engagement/EngagementBar';
 import FollowButton from './engagement/FollowButton';
 import { markAppReady } from '../lib/seoShell';
+import { cardImageUrl, withCardImage } from '../lib/postCardImage';
 import styles from './PublicHome.module.css';
 
-interface ArchivePost { id: number; title: string; slug: string; excerpt: string | null; content: string | null; created_at: string }
+interface ArchivePost { id: number; title: string; slug: string; excerpt: string | null; content: string | null; created_at: string; og_image?: string | null; featured_image_alt?: string | null }
 
 const monthName = (month: number) => new Date(2000, month - 1, 1).toLocaleString(undefined, { month: 'long' });
 
@@ -60,29 +61,37 @@ function DefaultArchive({ archive }: { archive: RwpArchive }) {
       const settings = await loadSettings();
       const perPage = settings.posts_per_page;
       let title = '';
-      let query = supabase.from('pages').select('id,title,slug,excerpt,content,created_at', { count: 'exact' })
-        .eq('status', 'published').eq('is_post', true).order('created_at', { ascending: false })
-        .range((pageNumber - 1) * perPage, pageNumber * perPage - 1);
+      // The archive's own conditions, applied to each attempt: withCardImage asks again without the image columns
+      // on a database that lacks them.
+      type Filter = (q: any) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+      const filters: Filter[] = [];
       if (archive.kind === 'search') {
         title = archive.term ? t('archive.searchResults', 'Search results for “{term}”', { term: archive.term }) : t('header.search', 'Search');
-        query = query.ilike('title', `%${archive.term.replace(/[\\%_]/g, (char) => `\\${char}`)}%`);
+        const pattern = `%${archive.term.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+        filters.push((q) => q.ilike('title', pattern));
       } else if (archive.kind === 'category') {
         const { data: category } = await supabase.from('categories').select('id,name,slug').eq('slug', archive.slug).maybeSingle();
         if (active) setCategoryId(category?.id || null);
         // The name comes from Settings → Translations (category.<slug>.name) when one is saved.
         title = t('archive.category', 'Category: {name}', { name: category ? translateTerm('category', category) : archive.slug });
-        query = query.eq('category_id', category?.id || '00000000-0000-0000-0000-000000000000');
+        const categoryFilter = category?.id || '00000000-0000-0000-0000-000000000000';
+        filters.push((q) => q.eq('category_id', categoryFilter));
       } else if (archive.kind === 'author') {
         const { data: names } = await supabase.rpc('builder_author_names', { p_ids: [archive.id] });
         title = t('archive.author', 'Posts by {name}', { name: (names as Array<{ display_name: string }> | null)?.[0]?.display_name || t('archive.thisAuthor', 'this author') });
-        query = query.eq('author_id', archive.id);
+        filters.push((q) => q.eq('author_id', archive.id));
       } else {
         const from = new Date(Date.UTC(archive.year, (archive.month || 1) - 1, 1));
         const to = archive.month ? new Date(Date.UTC(archive.year, archive.month, 1)) : new Date(Date.UTC(archive.year + 1, 0, 1));
         title = archive.month ? `${monthName(archive.month)} ${archive.year}` : String(archive.year);
-        query = query.gte('created_at', from.toISOString()).lt('created_at', to.toISOString());
+        filters.push((q) => q.gte('created_at', from.toISOString()).lt('created_at', to.toISOString()));
       }
-      const { data, error, count } = await query;
+      const { data, error, count } = await withCardImage((extra) => filters.reduce(
+        (q, apply) => apply(q),
+        supabase.from('pages').select('id,title,slug,excerpt,content,created_at' + extra, { count: 'exact' })
+          .eq('status', 'published').eq('is_post', true).order('created_at', { ascending: false })
+          .range((pageNumber - 1) * perPage, pageNumber * perPage - 1),
+      ));
       if (!active) return;
       applyDocumentTitle(settings.site_title, title);
       // A page past the end is a 416 from PostgREST (PGRST103): show it as empty.
@@ -117,11 +126,18 @@ function DefaultArchive({ archive }: { archive: RwpArchive }) {
         {state.error && <div className={styles.error} role="alert"><p>{state.error}</p></div>}
         {!state.loading && !state.error && !state.posts.length && <p className={styles.muted}>No posts found.</p>}
         {state.posts.map((post) => (
-          <article className={`${styles.postCard} rwp-post-card`} key={post.id}>
+          <article className={`${styles.postCard} rwp-post-card${cardImageUrl(post.og_image) ? ` ${styles.hasImage}` : ''}`} key={post.id}>
+            {cardImageUrl(post.og_image) && (
+              <a className={`${styles.postThumb} rwp-post-card-image`} href={`/${post.slug}`} aria-label={post.title}>
+                <img src={cardImageUrl(post.og_image)} alt={post.featured_image_alt?.trim() || post.title} loading="lazy" decoding="async" />
+              </a>
+            )}
+            <div className={styles.postBody}>
             <p className={styles.postMeta}>{new Date(post.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>
             <h3><a href={`/${post.slug}`}>{post.title}</a></h3>
             <p>{resolveExcerpt({ excerpt: post.excerpt || '', content: post.content || '' }, 30)}</p>
             <EngagementBar compact context="archive" targetType="page" targetId={post.id} placement="auto" showSave={false} showFollow={false} />
+            </div>
           </article>
         ))}
         {state.pages > 1 && (

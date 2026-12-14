@@ -41,7 +41,20 @@ const formatDate = (date: string) =>
     ? 'Welcome'
     : new Date(date).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
+import { cardImageUrl, withCardImage } from '../lib/postCardImage';
+
 const postColumns = 'id,title,slug,content,excerpt,status,author_id,created_at,updated_at,is_post';
+
+/** The featured image of a post card, a link to the post. Its alt text is the page's own, else the post title. */
+function PostThumb({ post }: { post: { slug: string; title: string; og_image?: string | null; featured_image_alt?: string | null } }) {
+  const image = cardImageUrl(post.og_image);
+  if (!image) return null;
+  return (
+    <a className={`${styles.postThumb} rwp-post-card-image`} href={`/${post.slug}`} aria-label={post.title}>
+      <img src={image} alt={post.featured_image_alt?.trim() || post.title} loading="lazy" decoding="async" />
+    </a>
+  );
+}
 
 const requestedPage = () => Math.max(1, Math.floor(Number(new URLSearchParams(window.location.search).get('paged')) || 1));
 
@@ -132,13 +145,13 @@ export default function PublicHome({ onReconfigure }: { onReconfigure?: () => vo
         const from = (startPage - 1) * settings.posts_per_page;
         const [{ data: menuOption }, { data, error: postsError, count }] = await Promise.all([
           supabase.from('options').select('option_value').eq('option_name', 'menu_links').maybeSingle(),
-          supabase
+          withCardImage((extra) => supabase
             .from('pages')
-            .select(postColumns, { count: 'exact' })
+            .select(postColumns + extra, { count: 'exact' })
             .eq('status', 'published')
             .eq('is_post', true)
             .order('created_at', { ascending: false })
-            .range(from, from + settings.posts_per_page - 1),
+            .range(from, from + settings.posts_per_page - 1)),
         ]);
         // Asking for a page past the end is a 416 from PostgREST; treat it as an empty page.
         if (postsError && postsError.code !== '42P01' && postsError.code !== 'PGRST205' && postsError.code !== 'PGRST103') throw postsError;
@@ -183,13 +196,13 @@ export default function PublicHome({ onReconfigure }: { onReconfigure?: () => vo
     setLoadingMore(true);
     try {
       const from = page * settings.posts_per_page;
-      const { data, error: moreError } = await client
+      const { data, error: moreError } = await withCardImage((extra) => client
         .from('pages')
-        .select(postColumns)
+        .select(postColumns + extra)
         .eq('status', 'published')
         .eq('is_post', true)
         .order('created_at', { ascending: false })
-        .range(from, from + settings.posts_per_page - 1);
+        .range(from, from + settings.posts_per_page - 1));
       if (moreError) throw moreError;
       setPosts((current) => [...current, ...filterPosts((data || []) as Post[], { home: true, paged: true })]);
       setPage((current) => current + 1);
@@ -241,14 +254,17 @@ export default function PublicHome({ onReconfigure }: { onReconfigure?: () => vo
             )}
             <div className="rwpt-feed-grid" style={{ '--rwpt-columns': Number(s.columns) || 1 } as CSSProperties}>
               {visiblePosts.length ? visiblePosts.map((post) => (
-                <article className={`${styles.postCard} rwp-post-card`} key={post.id}>
+                <article className={`${styles.postCard} rwp-post-card${cardImageUrl(post.og_image) ? ` ${styles.hasImage}` : ''}`} key={post.id}>
+                  <PostThumb post={post} />
+                  <div className={styles.postBody}>
                   {s.show_meta && appSettings.general.show_post_dates && <p className={styles.postMeta}>{formatDate(post.created_at)} · {post.status}</p>}
-                  <h3 className={appSettings.general.show_post_titles ? undefined : styles.srOnly}>{filterTitle(post.title, post)}</h3>
+                  <h3 className={appSettings.general.show_post_titles ? undefined : styles.srOnly}>{post.id > 0 ? <a href={`/${post.slug}`}>{filterTitle(post.title, post)}</a> : filterTitle(post.title, post)}</h3>
                   {s.show_excerpt && <p>{filterExcerpt(resolveExcerpt(post, excerptLength, settings.excerpt_unit), post)}</p>}
                   <a href={`/${post.slug}`}>{String(s.read_more || 'Read More')} <span aria-hidden="true">→</span></a>
                   {post.id > 0 && (
                     <EngagementBar compact context="archive" targetType="page" targetId={post.id} placement="auto" showSave={false} showFollow={false} />
                   )}
+                  </div>
                 </article>
               )) : <p className={styles.muted}>{search.trim() ? 'No posts match your search.' : 'No posts on this page.'}</p>}
             </div>
