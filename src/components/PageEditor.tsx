@@ -18,7 +18,8 @@ import styles from './PostEditor.module.css';
 interface PageEditorProps {
   page?: Page | null;
   initialIsPost?: boolean;
-  onSaved: () => void;
+  /** The row as saved (null when it could not be read back). The editor stays open on it. */
+  onSaved: (saved: Page | null) => void;
   onCancel: () => void;
   role: UserRole;
 }
@@ -60,6 +61,7 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [picking, setPicking] = useState(false);
+  const [notice, setNotice] = useState('');
   const { settings: appSettings } = useAppSettings();
 
   useEffect(() => {
@@ -105,7 +107,7 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setLoading(true); setError('');
+    setLoading(true); setError(''); setNotice('');
     try {
       const title = form.title.trim();
       const slug = slugify(form.slug);
@@ -175,7 +177,14 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
           update: Boolean(page),
         });
       }
-      onSaved();
+      // Stay on this screen: read the row back (a new item now has an id) and hand it over.
+      let saved: Page | null = null;
+      if (savedId !== undefined) {
+        const { data: row } = await supabase.from('pages').select('*').eq('id', savedId).maybeSingle();
+        saved = (row as Page | null) ?? null;
+      }
+      setNotice(`Saved at ${new Date().toLocaleTimeString()}.`);
+      onSaved(saved);
     } catch (saveError: unknown) { setError(saveError instanceof Error ? saveError.message : 'Unable to save content.'); }
     finally { setLoading(false); }
   };
@@ -192,6 +201,7 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
       <button type="button" className={styles.backButton} onClick={onCancel}>← Back to content</button>
       <div className={styles.pageIntro}><h2 id="page-editor-heading">{page ? 'Edit content' : 'New content'}</h2><p>Create a static page or blog post from the same editor.</p>{page && (() => { const link = pageViewLink(page); return <a className={styles.secondaryButton} href={link.href} target="_blank" rel="noreferrer">👁 {link.label}</a>; })()}{page && rwp.getContentActions(page).map((action) => <a key={action.id} className={styles.secondaryButton} href={action.href(page)}>{action.label}</a>)}</div>
       {error && <div className={styles.error} role="alert">{error}</div>}
+      {notice && <div className={styles.success} role="status">{notice}</div>}
       <form className={styles.form} onSubmit={submit}>
         <div className={styles.formMain}>
           <label>Title<input value={form.title} required onChange={(e) => setForm((c) => ({ ...c, title: e.target.value, slug: slugTouched ? c.slug : slugify(e.target.value) }))} /></label>
