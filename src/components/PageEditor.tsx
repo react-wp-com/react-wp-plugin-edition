@@ -266,9 +266,8 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
                 <option value="left">Left</option>
               </select>
             </label>
-            <label className={styles.checkRow}><input type="checkbox" checked={form.sidebar_behavior === 'sticky'} onChange={(e) => field('sidebar_behavior', e.target.checked ? 'sticky' : 'default')} /> Sticky sidebar</label>
-            <label className={styles.checkRow}><input type="checkbox" checked={form.sidebar_behavior === 'fixed'} onChange={(e) => field('sidebar_behavior', e.target.checked ? 'fixed' : 'default')} /> Fixed sidebar</label>
-            <span className={styles.help}>Only used when Show sidebar is ticked. Sticky follows the reader and stops where the content ends; Fixed stays in view and scrolls inside itself when tall. Neither ticked follows Appearance → Theme Editor → Sidebar. Phones always show the sidebar below the content.</span>
+            <label className={styles.checkRow}><input type="checkbox" checked={form.sidebar_behavior === 'sticky' || form.sidebar_behavior === 'fixed'} onChange={(e) => field('sidebar_behavior', e.target.checked ? 'sticky' : 'default')} /> Sticky sidebar</label>
+            <span className={styles.help}>Only used when Show sidebar is ticked. Sticky keeps the sidebar in view while the content scrolls and stops where the content ends; a tall sidebar scrolls inside itself. Unticked follows Appearance → Theme Editor → Sidebar. Phones always show the sidebar below the content.</span>
           </fieldset>
           <label>Status<select value={form.status} disabled={!canPublishPosts(role)} onChange={(e) => field('status', e.target.value)}><option value="draft">Draft</option><option value="published">Published</option></select></label>
           <div className={styles.formActions}><button type="button" className={styles.secondaryButton} onClick={onCancel}>Cancel</button><button className={styles.primaryButton} disabled={loading}>{loading ? 'Saving…' : 'Save content'}</button></div>

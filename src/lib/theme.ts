@@ -287,7 +287,7 @@ export interface FooterOptions { columns: number }
 export interface SidebarOptions {
   /** Kept for older readers: true for every behaviour except 'scroll'. */
   sticky: boolean;
-  /** 'scroll' moves with the page; 'sticky' follows the reader down the content; 'fixed' stays in view and scrolls inside itself when tall. */
+  /** 'scroll' moves with the page; 'sticky' stays in view and scrolls inside itself when tall; 'fixed' is the old name for 'sticky' and behaves the same. */
   behavior: 'scroll' | 'sticky' | 'fixed';
   /** 'default' follows the Page index sidebar position. */
   side: 'default' | 'left' | 'right';

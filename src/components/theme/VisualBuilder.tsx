@@ -443,12 +443,8 @@ export function AreaOptions({ area, layout, dispatch, moderation, onModerationCh
           <span className={styles.help}>Applies to the home page, posts and pages with Show sidebar ticked. On a phone the sidebar always goes below the content.</span>
         </label>
         <label className={styles.checkRow}>
-          <input type="checkbox" checked={options.behavior === 'sticky'} onChange={(event) => setBehavior(event.target.checked ? 'sticky' : 'scroll')} />
-          <span>Sticky sidebar<span className={styles.help}>Follows the reader down the page while the content scrolls, and stops where the content ends (desktop only).</span></span>
-        </label>
-        <label className={styles.checkRow}>
-          <input type="checkbox" checked={options.behavior === 'fixed'} onChange={(event) => setBehavior(event.target.checked ? 'fixed' : 'scroll')} />
-          <span>Fixed sidebar<span className={styles.help}>Always in view. A tall sidebar scrolls inside itself. Untick both for a sidebar that scrolls away with the page.</span></span>
+          <input type="checkbox" checked={options.behavior !== 'scroll'} onChange={(event) => setBehavior(event.target.checked ? 'sticky' : 'scroll')} />
+          <span>Sticky sidebar<span className={styles.help}>Stays in view while the content scrolls, and stops where the content ends. A tall sidebar scrolls inside itself. Untick for a sidebar that scrolls away with the page (desktop only).</span></span>
         </label>
       </>
     );

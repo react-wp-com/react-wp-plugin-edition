@@ -67,15 +67,12 @@
   z-index: 9801;
 }
 
+/* Sticky ("fixed" is the old name for the same thing): stays in view; a tall sidebar scrolls inside itself. */
 .rwpt-sidebar-sticky,
 .rwpt-sidebar-fixed {
   position: sticky;
   top: 24px;
   align-self: start;
-}
-
-/* Fixed: always in view; a tall sidebar scrolls inside itself instead of running off the screen. */
-.rwpt-sidebar-fixed {
   max-height: calc(100vh - 48px);
   overflow-y: auto;
 }
