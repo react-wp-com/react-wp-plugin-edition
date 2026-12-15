@@ -260,82 +260,16 @@
 .footerWide { max-width: 1440px; }
 .footerFull { max-width: none; }
 
-/* The menu folds into the hamburger earlier than the rest of the layout: a full menu needs the room. */
+/*
+ * The folded menu (menu button, dropdown or side panel, tap-to-open submenus) is styled in theme/theme.css under
+ * .rwpt-compact: ThemeHeader adds that class at the width set in Theme Editor → Header, not at a fixed media query.
+ */
 @media (max-width: 900px) {
   .header,
   .headerWide,
   .headerFull {
-    position: relative;
     gap: 12px;
     padding: 12px 20px;
-  }
-
-  .menuButton {
-    display: flex;
-  }
-
-  .nav {
-    display: none;
-    position: absolute;
-    z-index: 2;
-    top: 100%;
-    inset-inline: 0;
-    max-height: calc(100vh - 90px);
-    overflow-y: auto;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    padding: 10px 16px 16px;
-    background: var(--rwpc-header-bg, #fff);
-    border-bottom: 1px solid #e5e7eb;
-    box-shadow: 0 18px 30px rgb(15 23 42 / 14%);
-    text-align: start;
-  }
-
-  .navOpen {
-    display: flex;
-  }
-
-  .nav > a,
-  .hasChildren > a {
-    padding: 12px 14px;
-    font-size: 1rem;
-    white-space: normal;
-  }
-
-  /* No hover on touch, so submenus stay expanded inline rather than as dropdowns. */
-  .submenu {
-    display: grid;
-    position: static;
-    margin-inline-start: 14px;
-    padding: 0;
-    padding-inline-start: 8px;
-    border: 0;
-    border-inline-start: 2px solid #e5e7eb;
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  .submenu a {
-    white-space: normal;
-  }
-
-  .navAccount {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    margin: 10px 0 0;
-    padding: 14px 0 0;
-    border-inline-start: 0;
-    border-top: 1px solid #e5e7eb;
-    text-align: center;
-  }
-
-  .navAccount > * {
-    justify-content: center;
-    width: 100%;
-    box-sizing: border-box;
-    padding-block: 11px;
   }
 }
 

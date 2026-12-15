@@ -423,11 +423,54 @@ export function AreaOptions({ area, layout, dispatch, moderation, onModerationCh
   let body: ReactNode = null;
   if (area === 'header') {
     const options = layout.header.options;
-    body = (
-      <label className={styles.checkRow}>
-        <input type="checkbox" checked={options.sticky} onChange={(event) => set({ sticky: event.target.checked })} />
-        <span>Sticky header<span className={styles.help}>Stays at the top of the window while scrolling.</span></span>
+    const choose = (key: string, label: string, choices: Array<[string, string]>, help?: string) => (
+      <label className={styles.inlineField}>{label}
+        <select value={String(options[key as keyof typeof options])} onChange={(event) => set({ [key]: event.target.value })}>
+          {choices.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+        </select>
+        {help && <span className={styles.help}>{help}</span>}
       </label>
+    );
+    body = (
+      <>
+        <div className={styles.optionGroup}>
+          <h4>All screens</h4>
+          <label className={styles.checkRow}>
+            <input type="checkbox" checked={options.sticky} onChange={(event) => set({ sticky: event.target.checked })} />
+            <span>Sticky header<span className={styles.help}>Stays at the top of the window while scrolling.</span></span>
+          </label>
+          {choose('collapse_at', 'Fold the menu into a menu button', [
+            ['phone', 'On phones (700px wide and narrower)'],
+            ['tablet', 'On tablets and phones (900px and narrower)'],
+            ['laptop', 'On small laptops too (1100px and narrower)'],
+            ['always', 'On every screen'],
+          ], 'A long menu needs more room: fold it earlier if its links wrap or crowd the logo.')}
+          {choose('brand_layout', 'Logo and site title', [['row', 'Side by side'], ['stacked', 'Logo above the title']])}
+          {choose('submenu_align', 'Submenus open', [
+            ['left', 'From the left edge of the item'],
+            ['center', 'Centered under the item'],
+            ['right', 'From the right edge of the item'],
+          ], 'Where a dropdown appears under its menu item; its links line up the same way. Right suits a menu at the right edge of the screen.')}
+          <p className={styles.help}>On wide screens each block sits where its own Alignment puts it (Left, Center or Right), in the list below.</p>
+        </div>
+        <div className={styles.optionGroup}>
+          <h4>When the menu is folded</h4>
+          {choose('mobile_brand', 'Logo position', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']])}
+          {choose('mobile_toggle', 'Menu button', [['right', 'Right'], ['left', 'Left']])}
+          {choose('mobile_menu', 'Menu opens as', [
+            ['dropdown', 'A panel under the header'],
+            ['drawer-left', 'A panel sliding in from the left'],
+            ['drawer-right', 'A panel sliding in from the right'],
+          ])}
+          {choose('mobile_align', 'Menu links line up', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']])}
+          {choose('mobile_actions', 'Header action buttons', [
+            ['menu', 'Inside the menu, after the links'],
+            ['bar', 'In the header bar, beside the menu button'],
+            ['hidden', 'Hidden'],
+          ], 'Register, Log in, the language switcher and plugin buttons such as the cart. Without a navigation menu they stay in the header bar.')}
+          <p className={styles.help}>Other blocks (search, social links…) sit beside the menu button, or on the other side when the logo is centered.</p>
+        </div>
+      </>
     );
   } else if (area === 'sidebar') {
     const options = layout.sidebar.options;

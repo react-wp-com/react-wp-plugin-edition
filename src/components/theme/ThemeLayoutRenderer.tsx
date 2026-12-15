@@ -1,5 +1,5 @@
 import {
-  Component, createContext, useContext, useEffect, useId, useState,
+  Component, createContext, useContext, useEffect, useId, useRef, useState,
   type CSSProperties, type ErrorInfo, type ReactNode,
 } from 'react';
 import LiveSearch from '../LiveSearch';
@@ -16,9 +16,9 @@ import { PLATFORM_NAME, PLATFORM_URL } from '../../lib/platform';
 import { rwp } from '../../lib/rwp';
 import { brandParts, type SiteBranding } from '../../lib/settings';
 import {
-  areaHasType, cleanUrl, exitThemePreview, fillPlaceholders, getBlockDefinition, isThemePreview, rowZones, socialNetworks,
-  themeStylesheet, useTheme,
-  type RowZone, type ThemeAreaId, type ThemeBlock, type ThemeSettings,
+  areaHasType, cleanUrl, defaultHeaderOptions, exitThemePreview, fillPlaceholders, getBlockDefinition, headerCollapseWidths,
+  isThemePreview, isThemePreviewEmbed, rowZones, socialNetworks, themeStylesheet, useTheme,
+  type HeaderOptions, type RowZone, type ThemeAreaId, type ThemeBlock, type ThemeSettings,
 } from '../../lib/theme';
 import type { Widget, WidgetType } from '../../lib/widgets';
 import './theme.css';
@@ -94,7 +94,8 @@ export function useThemeDocument() {
 
 export function ThemePreviewBanner() {
   const { preview } = useTheme();
-  if (!preview) return null;
+  // The Theme Editor's own header preview frame says what it is itself.
+  if (!preview || isThemePreviewEmbed()) return null;
   return (
     <div className="rwpt-preview-banner" role="status">
       <span><strong>Theme preview.</strong> You are seeing unsaved changes from the Theme Editor, and only in this browser. Unsaved &lt;head&gt; code and footer scripts do not run here.</span>
@@ -178,9 +179,10 @@ export function UnplacedAreaCode({ area }: { area: ThemeAreaId }) {
 
 function Brand() {
   const { siteTitle, branding } = useThemeChrome();
+  const stacked = useContext(HeaderLayoutContext)?.options.brand_layout === 'stacked';
   const { logo: showLogo, title: showTitle, tagline: showTagline } = brandParts(branding || {});
   return (
-    <a className={`${layoutStyles.brand} rwp-brand`} href="/">
+    <a className={`${layoutStyles.brand} rwp-brand${stacked ? ' rwpt-brand-stacked' : ''}`} href="/">
       {showLogo && (
         <img className={layoutStyles.brandLogo} src={branding?.site_logo} alt={showTitle ? '' : siteTitle} style={{ height: branding?.logo_height || 44 }} />
       )}
@@ -215,27 +217,60 @@ function useMenuLinks(menuId: string): ResolvedMenuLink[] {
 }
 
 /**
- * Set by the header when it has both a primary menu and the action buttons: Register and Log in / Log out
- * then end that menu (and its hamburger panel) instead of sitting beside it.
+ * The header's layout, shared with its blocks (Theme Editor → Header → options). `compact` is true while the menu is
+ * folded into the menu button; `actionsInMenu` is the Header action buttons block when it moves into that menu.
  */
-const HeaderAccountContext = createContext<{ menuId: string; actions: ThemeBlock } | null>(null);
-
-function useAccountLinks(block: ThemeBlock | undefined) {
-  const { signedIn, showAuthLinks, canRegister } = useThemeChrome();
-  const register = Boolean(block && showAuthLinks && block.settings.show_register && !signedIn && canRegister);
-  const login = Boolean(block && showAuthLinks && block.settings.show_login);
-  return { register, login };
+interface HeaderLayout {
+  options: HeaderOptions;
+  compact: boolean;
+  actionsInMenu: ThemeBlock | null;
 }
 
-function AccountLinks({ block }: { block: ThemeBlock }) {
-  const { register, login } = useAccountLinks(block);
-  if (!register && !login) return null;
-  const hidden = `${block.style.hide_mobile ? ' rwpt-hide-mobile' : ''}${block.style.hide_desktop ? ' rwpt-hide-desktop' : ''}`;
+const HeaderLayoutContext = createContext<HeaderLayout | null>(null);
+
+/**
+ * Whether the menu is folded at this screen width. Decided here rather than by a CSS media query so the width is a
+ * setting (`collapse_at`), and so the page builder can show it for the device it previews (`forced`).
+ */
+function useCompactHeader(collapseAt: HeaderOptions['collapse_at'], forced?: boolean): boolean {
+  const query = collapseAt === 'always' ? '' : `(max-width: ${headerCollapseWidths[collapseAt]}px)`;
+  const matches = () => !query || (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
+  const [compact, setCompact] = useState(matches);
+  useEffect(() => {
+    if (!query || typeof window.matchMedia !== 'function') {
+      setCompact(!query);
+      return undefined;
+    }
+    const list = window.matchMedia(query);
+    const update = () => setCompact(list.matches);
+    update();
+    list.addEventListener('change', update);
+    return () => list.removeEventListener('change', update);
+  }, [query]);
+  return forced ?? compact;
+}
+
+/** The language switcher, plugin buttons, Register and Log in / account, wherever the header puts them. */
+function ActionItems({ block, className }: { block: ThemeBlock; className: string }) {
+  const [, refresh] = useState(0);
+  const { signedIn, showAuthLinks, canRegister } = useThemeChrome();
+  // Plugins register header items when they activate, which can be after the first render.
+  useEffect(() => rwp.subscribe(() => refresh((value) => value + 1)), []);
+  const items = block.settings.show_plugin_items ? rwp.getHeaderItems() : [];
+  const register = Boolean(showAuthLinks && block.settings.show_register && !signedIn && canRegister);
+  const login = Boolean(showAuthLinks && block.settings.show_login);
+  // Layouts saved before the language switcher existed have no such setting, so it is opt-out,
+  // not opt-in: otherwise every site with a saved theme would silently lose the switcher.
+  // LanguageSwitcher itself renders nothing for a one-language site or when the setting is off.
+  const languages = block.settings.show_language_switcher !== false;
+  if (!items.length && !register && !login && !languages) return null;
   return (
-    <div className={`${layoutStyles.navAccount} rwp-nav-account${hidden}`}>
+    <span className={className}>
+      {languages && <LanguageSwitcher />}
+      {items.map(({ id, component: Item }) => <ThemeErrorBoundary key={id} label={`Header item ${id}`}><Item /></ThemeErrorBoundary>)}
       {register && <a href="/register">Register</a>}
       {login && <LoginButton variant="button" />}
-    </div>
+    </span>
   );
 }
 
@@ -249,17 +284,47 @@ const isCurrentPage = (url: string) => {
   }
 };
 
-function NavItem({ link, onNavigate }: { link: ResolvedMenuLink; onNavigate: () => void }) {
+function NavItem({ link, compact, onNavigate }: { link: ResolvedMenuLink; compact: boolean; onNavigate: () => void }) {
   const [open, setOpen] = useState(false);
+  const submenuId = useId();
+  const parentLink = useRef<HTMLAnchorElement>(null);
   const accessibleName = link.label ? undefined : link.name;
+  const current = isCurrentPage(link.url) ? 'page' : undefined;
 
   if (!link.children?.length) {
-    return <a href={link.url} onClick={onNavigate} aria-label={accessibleName} aria-current={isCurrentPage(link.url) ? 'page' : undefined}><MenuLabel link={link} /></a>;
+    return <a href={link.url} onClick={onNavigate} aria-label={accessibleName} aria-current={current}><MenuLabel link={link} /></a>;
+  }
+
+  const submenu = (
+    <div id={submenuId} className={`${layoutStyles.submenu} rwp-submenu${open ? ` ${layoutStyles.submenuOpen} rwpt-submenu-open` : ''}`}>
+      {link.children.map((child) => (
+        <a key={`${child.name}-${child.url}`} href={child.url} onClick={onNavigate} aria-label={child.label ? undefined : child.name}
+          aria-current={isCurrentPage(child.url) ? 'page' : undefined}>
+          <MenuLabel link={child} />
+        </a>
+      ))}
+    </div>
+  );
+
+  // Folded menu: no hover on touch screens, so the arrow beside the link opens and closes the submenu.
+  if (compact) {
+    return (
+      <div className={`${layoutStyles.hasChildren} rwp-has-children`}>
+        <div className="rwpt-nav-row">
+          <a href={link.url} onClick={onNavigate} aria-label={accessibleName} aria-current={current}><MenuLabel link={link} /></a>
+          <button type="button" className="rwpt-submenu-toggle" aria-expanded={open} aria-controls={submenuId}
+            aria-label={`${open ? 'Hide' : 'Show'} the ${link.name} submenu`} onClick={() => setOpen((value) => !value)}>
+            <span aria-hidden="true">▾</span>
+          </button>
+        </div>
+        {submenu}
+      </div>
+    );
   }
 
   return (
     <div
-      className={layoutStyles.hasChildren}
+      className={`${layoutStyles.hasChildren} rwp-has-children`}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       // Focus events bubble, so this also opens when a keyboard user tabs into the submenu.
@@ -267,70 +332,83 @@ function NavItem({ link, onNavigate }: { link: ResolvedMenuLink; onNavigate: () 
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
       }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        setOpen(false);
+        parentLink.current?.focus();
+      }}
     >
-      <a href={link.url} aria-haspopup="true" aria-expanded={open} aria-current={isCurrentPage(link.url) ? 'page' : undefined} onClick={onNavigate} aria-label={accessibleName}>
+      <a ref={parentLink} href={link.url} aria-haspopup="true" aria-expanded={open} aria-controls={submenuId} aria-current={current} onClick={onNavigate} aria-label={accessibleName}>
         <MenuLabel link={link} /> <span aria-hidden="true">▾</span>
       </a>
-      <div className={`${layoutStyles.submenu} ${open ? layoutStyles.submenuOpen : ''}`}>
-        {link.children.map((child) => (
-          <a key={`${child.name}-${child.url}`} href={child.url} onClick={onNavigate} aria-label={child.label ? undefined : child.name}>
-            <MenuLabel link={child} />
-          </a>
-        ))}
-      </div>
+      {submenu}
     </div>
   );
 }
 
-function PrimaryMenu({ blockId, menuId }: { blockId: string; menuId: string }) {
+function PrimaryMenu({ menuId }: { menuId: string }) {
+  const layout = useContext(HeaderLayoutContext);
+  const compact = Boolean(layout?.compact);
+  const options = layout?.options || defaultHeaderOptions;
+  const drawer = compact && options.mobile_menu !== 'dropdown';
   const [open, setOpen] = useState(false);
   const links = useMenuLinks(menuId);
-  const account = useContext(HeaderAccountContext);
   const panelId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
+
+  // A wider window unfolds the menu, which closes it.
+  useEffect(() => { if (!compact) setOpen(false); }, [compact]);
 
   useEffect(() => {
     if (!open) return undefined;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
-    document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
-  }, [open]);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    // A side panel covers the page: the page does not scroll under it, and keyboard users start inside it.
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    if (drawer) {
+      root.style.overflow = 'hidden';
+      panel.current?.querySelector<HTMLElement>('a[href], button')?.focus();
+    }
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (drawer) root.style.overflow = overflow;
+    };
+  }, [open, drawer]);
 
+  const close = () => setOpen(false);
+  const navClasses = [layoutStyles.nav, 'rwp-nav', `rwpt-submenu-${options.submenu_align}`, open ? 'rwpt-nav-open' : '']
+    .filter(Boolean).join(' ');
   return (
     <>
-      <button type="button" className={`${layoutStyles.menuButton} rwp-nav-toggle`} aria-label="Toggle navigation" aria-expanded={open}
+      <button ref={toggle} type="button" className={`${layoutStyles.menuButton} rwp-nav-toggle`} aria-label="Toggle navigation" aria-expanded={open}
         aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
         <span className={layoutStyles.menuIcon} aria-hidden="true" />
       </button>
-      <nav id={panelId} className={`${layoutStyles.nav} ${open ? layoutStyles.navOpen : ''} rwp-nav`} aria-label="Primary navigation">
-        {links.map((link) => <NavItem key={`${link.name}-${link.url}`} link={link} onNavigate={() => setOpen(false)} />)}
-        {account?.menuId === blockId && <AccountLinks block={account.actions} />}
+      {drawer && open && <div className="rwpt-nav-backdrop" aria-hidden="true" onClick={close} />}
+      <nav ref={panel} id={panelId} className={navClasses} aria-label="Primary navigation">
+        {drawer && (
+          <button type="button" className="rwpt-nav-close" onClick={() => { close(); toggle.current?.focus(); }}>
+            <span aria-hidden="true">✕</span> Close menu
+          </button>
+        )}
+        {links.map((link) => <NavItem key={`${link.name}-${link.url}`} link={link} compact={compact} onNavigate={close} />)}
+        {compact && layout?.actionsInMenu && <ActionItems block={layout.actionsInMenu} className={`${layoutStyles.navAccount} rwp-nav-account`} />}
       </nav>
     </>
   );
 }
 
 function HeaderActions({ block }: { block: ThemeBlock }) {
-  const [, refresh] = useState(0);
-  const inMenu = useContext(HeaderAccountContext)?.actions.id === block.id;
-  const account = useAccountLinks(block);
-  // Plugins register header items when they activate, which can be after the first render.
-  useEffect(() => rwp.subscribe(() => refresh((value) => value + 1)), []);
-  const items = block.settings.show_plugin_items ? rwp.getHeaderItems() : [];
-  const register = !inMenu && account.register;
-  const login = !inMenu && account.login;
-  // Layouts saved before the language switcher existed have no such setting, so it is opt-out,
-  // not opt-in: otherwise every site with a saved theme would silently lose the switcher.
-  // LanguageSwitcher itself renders nothing for a one-language site or when the setting is off.
-  const languages = block.settings.show_language_switcher !== false;
-  if (!items.length && !register && !login && !languages) return null;
-  return (
-    <span className={`${layoutStyles.authLinks} rwp-header-actions`}>
-      {languages && <LanguageSwitcher />}
-      {items.map(({ id, component: Item }) => <ThemeErrorBoundary key={id} label={`Header item ${id}`}><Item /></ThemeErrorBoundary>)}
-      {register && <a href="/register">Register</a>}
-      {login && <LoginButton variant="button" />}
-    </span>
-  );
+  const layout = useContext(HeaderLayoutContext);
+  // With the menu folded these may move into it (drawn by PrimaryMenu) or be hidden.
+  if (layout?.compact && (layout.actionsInMenu?.id === block.id || layout.options.mobile_actions === 'hidden')) return null;
+  return <ActionItems block={block} className={`${layoutStyles.authLinks} rwp-header-actions`} />;
 }
 
 function SearchBar({ block }: { block: ThemeBlock }) {
@@ -413,7 +491,7 @@ export function ChromeBlock({ block, area, renderWidgetArea }: ChromeBlockProps)
 
   switch (block.type) {
     case 'site-logo': return <Brand />;
-    case 'primary-menu': return <PrimaryMenu blockId={block.id} menuId={text(settings.menu_id)} />;
+    case 'primary-menu': return <PrimaryMenu menuId={text(settings.menu_id)} />;
     case 'header-actions': return <HeaderActions block={block} />;
     case 'search': return <Titled area={area} title={text(settings.title)}><SearchBar block={block} /></Titled>;
     case 'social-icons': return <Titled area={area} title={text(settings.title)}><SocialLinks block={block} /></Titled>;
@@ -489,28 +567,69 @@ function RowBlocks({ area, blocks }: { area: ThemeAreaId; blocks: ThemeBlock[] }
   );
 }
 
+/**
+ * The header row while the menu is folded: left, center and right slots from the header's phone options. The logo goes
+ * where Logo position says and the menu button to its side (at the outer edge); the other blocks sit beside the button,
+ * or on the opposite side when the logo is centered or shares the button's side, so the row stays balanced.
+ */
+function CompactHeaderRow({ blocks, options }: { blocks: ThemeBlock[]; options: HeaderOptions }) {
+  const rtl = document.documentElement.dir === 'rtl';
+  const slotOf = (position: 'left' | 'center' | 'right'): Zone =>
+    position === 'center' ? 'center' : (position === 'left') !== rtl ? 'start' : 'end';
+  const opposite = (zone: Zone): Zone => (zone === 'start' ? 'end' : 'start');
+  const brandSlot = slotOf(options.mobile_brand);
+  const toggleSlot = slotOf(options.mobile_toggle);
+  const otherSlot = brandSlot === 'center' || brandSlot === toggleSlot ? opposite(toggleSlot) : toggleSlot;
+  const visible = blocks.filter((block) => block.style.visible);
+  const slotFor = (block: ThemeBlock) => (block.type === 'site-logo' ? brandSlot : block.type === 'primary-menu' ? toggleSlot : otherSlot);
+  return (
+    <div className="rwpt-zones rwpt-zones-centered rwpt-zones-compact">
+      {(['start', 'center', 'end'] as const).map((zone) => {
+        const items = visible.filter((block) => slotFor(block) === zone);
+        const menu = items.filter((block) => block.type === 'primary-menu');
+        const rest = items.filter((block) => block.type !== 'primary-menu');
+        return (
+          <div key={zone} className={`rwpt-zone rwpt-zone-${zone}`}>
+            <AreaBlocks area="header" blocks={zone === 'start' ? [...menu, ...rest] : [...rest, ...menu]} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // Areas ------------------------------------------------------------------------------------------
 
 const widthClass = (layout: string | undefined, base: string, wide: string, full: string) =>
   layout === 'full' ? full : layout === 'wide' ? wide : base;
 
-export function ThemeHeader({ layoutWidth }: { layoutWidth?: string }) {
+/**
+ * `device` is for the page builder's canvas, which previews a phone or tablet inside a wide window: it decides the
+ * folded menu from the device instead of the window. The public site leaves it out.
+ */
+export function ThemeHeader({ layoutWidth, device }: { layoutWidth?: string; device?: 'desktop' | 'tablet' | 'mobile' }) {
   const { theme } = useTheme();
   const header = theme.layout.header;
+  const options = header.options;
+  const forced = device === undefined ? undefined
+    : device === 'mobile' || options.collapse_at === 'always' || (device === 'tablet' && options.collapse_at !== 'phone');
+  const compact = useCompactHeader(options.collapse_at, forced);
   const blocks = header.containers[0]?.blocks || [];
-  // A menu hidden on one screen size would take the account links with it, so it does not get them.
-  const menu = blocks.find((block) => block.type === 'primary-menu' && block.style.visible && !block.style.hide_mobile && !block.style.hide_desktop);
+  // A menu hidden on phones cannot carry the action buttons there.
+  const menu = blocks.find((block) => block.type === 'primary-menu' && block.style.visible && !block.style.hide_mobile);
   const actions = blocks.find((block) => block.type === 'header-actions' && block.style.visible);
+  const actionsInMenu = compact && menu && actions && options.mobile_actions === 'menu' ? actions : null;
   const classes = [
     widthClass(layoutWidth, layoutStyles.header, layoutStyles.headerWide, layoutStyles.headerFull),
     'rwp-header rwpt-row',
-    header.options.sticky ? 'rwpt-sticky' : '',
+    options.sticky ? 'rwpt-sticky' : '',
+    compact ? `rwpt-compact rwpt-mobile-${options.mobile_menu} rwpt-mobile-align-${options.mobile_align}` : '',
   ].filter(Boolean).join(' ');
   return (
     <header className={classes}>
-      <HeaderAccountContext.Provider value={menu && actions ? { menuId: menu.id, actions } : null}>
-        <RowBlocks area="header" blocks={blocks} />
-      </HeaderAccountContext.Provider>
+      <HeaderLayoutContext.Provider value={{ options, compact, actionsInMenu }}>
+        {compact ? <CompactHeaderRow blocks={blocks} options={options} /> : <RowBlocks area="header" blocks={blocks} />}
+      </HeaderLayoutContext.Provider>
       <UnplacedAreaCode area="header" />
     </header>
   );

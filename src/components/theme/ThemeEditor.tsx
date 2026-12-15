@@ -11,6 +11,7 @@ import {
 } from '../../lib/themeValidation';
 import CodeEditor, { type CodeLanguage } from './CodeEditor';
 import VisualBuilder, { AreaOptions, type MenuOption } from './VisualBuilder';
+import HeaderPreview from './HeaderPreview';
 import {
   initialEditorState, tabCodeFields, themeContent, themeEditorReducer,
   type EditorAction, type EditorTab,
@@ -446,6 +447,9 @@ export default function ThemeEditor() {
             )}
           </div>
         )}
+
+        {/* Above both modes: the header as it looks right now, at the screen size chosen. */}
+        {tab === 'header' && <HeaderPreview theme={draft} />}
 
         {tab === 'colors' && <ColorPanel colors={draft.layout.colors} dispatch={dispatch} />}
 

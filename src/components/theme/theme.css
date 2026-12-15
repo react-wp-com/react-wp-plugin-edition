@@ -270,13 +270,226 @@
 
 .rwp-header .rwpt-block-header-actions:empty { display: none; }
 
-/* With the menu folded away (PublicLayout.module.css), the hamburger goes to the end of the header. */
-@media (max-width: 900px) {
-  .rwp-header .rwpt-block-primary-menu { order: 2; margin-inline-start: auto; }
-  .rwp-header .rwpt-zones-centered { display: flex; }
-  .rwp-header .rwpt-zone:has(> .rwpt-block-primary-menu) { order: 2; margin-inline-start: auto; }
-  .rwp-header .rwpt-zones { flex: 1; }
+/* Logo above the site title (Theme Editor → Header → Logo and title). */
+.rwp-brand.rwpt-brand-stacked {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
 }
+
+/*
+ * Dropdowns: where they open under their menu item, and how their links line up (Theme Editor → Header →
+ * Submenus open). Physical left and right on purpose: it is what the owner picked on screen.
+ */
+.rwp-nav .rwp-submenu { text-align: left; }
+.rwp-nav.rwpt-submenu-left .rwp-submenu { left: 0; right: auto; }
+.rwp-nav.rwpt-submenu-right .rwp-submenu { right: 0; left: auto; text-align: right; }
+.rwp-nav.rwpt-submenu-center .rwp-submenu { left: 50%; right: auto; transform: translateX(-50%); text-align: center; }
+
+/* ---- Folded menu: ThemeHeader adds .rwpt-compact at the width set under Fold the menu ---- */
+
+.rwp-header.rwpt-compact { position: relative; }
+.rwp-header.rwpt-sticky.rwpt-compact { position: sticky; }
+
+.rwp-header.rwpt-compact .rwp-nav-toggle { display: inline-flex; flex: none; }
+
+/* Left, center and right slots (CompactHeaderRow): a centered logo stays centered whatever sits beside it. */
+.rwp-header .rwpt-zones.rwpt-zones-compact {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  flex: 1;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* The side slots keep their buttons on one line; the logo and title in the middle give way first. */
+.rwp-header .rwpt-zones-compact > .rwpt-zone { flex-wrap: nowrap; gap: 10px; min-width: min-content; }
+.rwp-header .rwpt-zones-compact > .rwpt-zone-center { min-width: 0; }
+.rwp-header .rwpt-zones-compact .rwp-header-actions { flex-wrap: nowrap; white-space: nowrap; }
+.rwp-header .rwpt-zones-compact > .rwpt-zone-center { justify-content: center; }
+.rwp-header .rwpt-zones-compact > .rwpt-zone-end { justify-content: flex-end; margin-inline-start: 0; }
+.rwp-header .rwpt-zones-compact .rwpt-block-site-logo { min-width: 0; }
+
+/* The menu itself: a panel under the header (Drop down) … */
+.rwp-header.rwpt-compact .rwp-nav {
+  display: none;
+  position: absolute;
+  z-index: 9801;
+  top: 100%;
+  inset-inline: 0;
+  max-height: calc(100vh - 90px);
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 10px 16px 16px;
+  background: var(--rwpc-header-bg, #fff);
+  border-bottom: 1px solid var(--rwpc-border, #e5e7eb);
+  box-shadow: 0 18px 30px rgb(15 23 42 / 14%);
+  text-align: left;
+}
+
+.rwp-header.rwpt-compact .rwp-nav.rwpt-nav-open { display: flex; }
+
+/* … or a side panel that slides in over the page (Slide in from the left / right). */
+.rwp-header.rwpt-compact.rwpt-mobile-drawer-left .rwp-nav,
+.rwp-header.rwpt-compact.rwpt-mobile-drawer-right .rwp-nav {
+  display: flex;
+  position: fixed;
+  z-index: 9803;
+  top: 0;
+  bottom: 0;
+  width: min(340px, 86vw);
+  height: 100%;
+  max-height: none;
+  padding: 14px 16px 20px;
+  border: 0;
+  box-shadow: 0 0 44px rgb(15 23 42 / 28%);
+  visibility: hidden;
+  transition: transform .25s ease, visibility .25s;
+}
+
+.rwp-header.rwpt-compact.rwpt-mobile-drawer-left .rwp-nav { left: 0; right: auto; transform: translateX(-100%); }
+.rwp-header.rwpt-compact.rwpt-mobile-drawer-right .rwp-nav { right: 0; left: auto; transform: translateX(100%); }
+.rwp-header.rwpt-compact.rwpt-mobile-drawer-left .rwp-nav.rwpt-nav-open,
+.rwp-header.rwpt-compact.rwpt-mobile-drawer-right .rwp-nav.rwpt-nav-open { visibility: visible; transform: none; }
+
+.rwpt-nav-backdrop {
+  position: fixed;
+  z-index: 9802;
+  inset: 0;
+  background: rgb(15 23 42 / 45%);
+}
+
+.rwpt-nav-close {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--rwpc-border, #e5e7eb);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--rwpc-header-text, #374151);
+  font: inherit;
+  font-size: .9rem;
+  cursor: pointer;
+}
+
+/* How the links line up in the folded menu (Menu links line up). */
+.rwp-header.rwpt-compact.rwpt-mobile-align-center .rwp-nav { text-align: center; }
+.rwp-header.rwpt-compact.rwpt-mobile-align-right .rwp-nav { text-align: right; }
+
+.rwp-header.rwpt-compact .rwp-nav > a,
+.rwp-header.rwpt-compact .rwpt-nav-row > a {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 8px;
+  color: var(--rwpc-header-text, #374151);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: normal;
+}
+
+.rwp-header.rwpt-compact .rwp-nav > a:hover,
+.rwp-header.rwpt-compact .rwp-nav > a:focus-visible,
+.rwp-header.rwpt-compact .rwpt-nav-row > a:hover,
+.rwp-header.rwpt-compact .rwpt-nav-row > a:focus-visible {
+  background: #f1f5f9;
+  color: #111827;
+}
+
+.rwp-header.rwpt-compact .rwp-nav > a[aria-current='page'],
+.rwp-header.rwpt-compact .rwpt-nav-row > a[aria-current='page'] {
+  background: #eef2ff;
+  color: #3730a3;
+  font-weight: 600;
+}
+
+/* A menu item with a submenu: the link, and the arrow that opens the submenu. */
+.rwpt-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rwpt-nav-row > a { flex: 1; min-width: 0; }
+
+.rwpt-submenu-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--rwpc-header-text, #374151);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rwpt-submenu-toggle:hover,
+.rwpt-submenu-toggle:focus-visible { background: #f1f5f9; }
+.rwpt-submenu-toggle span { transition: transform .2s; }
+.rwpt-submenu-toggle[aria-expanded='true'] span { transform: rotate(180deg); }
+
+.rwp-header.rwpt-compact .rwp-nav .rwp-submenu {
+  display: none;
+  position: static;
+  min-width: 0;
+  margin: 2px 0 6px;
+  margin-inline-start: 14px;
+  padding: 0;
+  padding-inline-start: 8px;
+  border: 0;
+  border-inline-start: 2px solid var(--rwpc-border, #e5e7eb);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  text-align: inherit;
+}
+
+.rwp-header.rwpt-compact .rwp-nav .rwp-submenu.rwpt-submenu-open { display: grid; }
+.rwp-header.rwpt-compact .rwp-nav .rwp-submenu a { white-space: normal; }
+
+/* The Header action buttons when they move into the folded menu (On phones, action buttons go: Into the menu). */
+.rwp-header.rwpt-compact .rwp-nav-account {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 14px 0 0;
+  border-inline-start: 0;
+  border-top: 1px solid var(--rwpc-border, #e5e7eb);
+  text-align: center;
+}
+
+.rwp-header.rwpt-compact .rwp-nav-account > * {
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rwp-header.rwpt-compact .rwp-nav-account > a { padding-block: 11px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rwp-header.rwpt-compact .rwp-nav,
+  .rwpt-submenu-toggle span { transition: none; }
+}
+
+/* The Theme Editor's header preview frame (?theme_preview=embed): the header is what is being looked at. */
+html.rwpt-embed body { overflow-x: hidden; }
 
 @media (min-width: 701px) {
   .rwpt-hide-desktop { display: none !important; }

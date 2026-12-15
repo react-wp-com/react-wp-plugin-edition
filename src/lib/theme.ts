@@ -282,7 +282,33 @@ export const defaultBlockStyle: BlockStyle = {
 
 // Areas ------------------------------------------------------------------------------------
 
-export interface HeaderOptions { sticky: boolean }
+export interface HeaderOptions {
+  sticky: boolean;
+  /** At and below this screen width the menu folds into the menu button ('always': on every screen). */
+  collapse_at: 'phone' | 'tablet' | 'laptop' | 'always';
+  /** Where a dropdown opens under its menu item, and how its links line up. */
+  submenu_align: 'left' | 'center' | 'right';
+  /** Logo beside the site title, or above it. */
+  brand_layout: 'row' | 'stacked';
+  /** With the menu folded: where the logo sits, */
+  mobile_brand: 'left' | 'center' | 'right';
+  /** which side the menu button is on, */
+  mobile_toggle: 'right' | 'left';
+  /** how the menu opens (under the header, or as a panel sliding in from a side), */
+  mobile_menu: 'dropdown' | 'drawer-left' | 'drawer-right';
+  /** how its links line up, */
+  mobile_align: 'left' | 'center' | 'right';
+  /** and where the Header action buttons go: into the menu, kept in the header bar, or hidden. */
+  mobile_actions: 'menu' | 'bar' | 'hidden';
+}
+
+export const defaultHeaderOptions: HeaderOptions = {
+  sticky: false, collapse_at: 'tablet', submenu_align: 'left', brand_layout: 'row',
+  mobile_brand: 'left', mobile_toggle: 'right', mobile_menu: 'dropdown', mobile_align: 'left', mobile_actions: 'menu',
+};
+
+/** Screen widths (px) for HeaderOptions.collapse_at; the menu folds at this width and below. */
+export const headerCollapseWidths = { phone: 700, tablet: 900, laptop: 1100 } as const;
 export interface FooterOptions { columns: number }
 export interface SidebarOptions {
   /** Kept for older readers: true for every behaviour except 'scroll'. */
@@ -386,7 +412,7 @@ export const defaultAreaLayout = (area: ThemeAreaId): AnyAreaLayout => {
           block('default-primary-menu', 'primary-menu', {}, { align: 'right' }),
           block('default-header-actions', 'header-actions'),
         ] }],
-        options: { sticky: false },
+        options: { ...defaultHeaderOptions },
       };
     case 'footer':
       return {
@@ -495,7 +521,17 @@ export const normalizeStyle = (raw: unknown): BlockStyle => {
 const normalizeOptions = (area: ThemeAreaId, raw: unknown): AnyAreaLayout['options'] => {
   const options = asObject(raw);
   switch (area) {
-    case 'header': return { sticky: options.sticky === true };
+    case 'header': return {
+      sticky: options.sticky === true,
+      collapse_at: pick(options.collapse_at, ['phone', 'tablet', 'laptop', 'always'] as const, 'tablet'),
+      submenu_align: pick(options.submenu_align, ['left', 'center', 'right'] as const, 'left'),
+      brand_layout: pick(options.brand_layout, ['row', 'stacked'] as const, 'row'),
+      mobile_brand: pick(options.mobile_brand, ['left', 'center', 'right'] as const, 'left'),
+      mobile_toggle: pick(options.mobile_toggle, ['right', 'left'] as const, 'right'),
+      mobile_menu: pick(options.mobile_menu, ['dropdown', 'drawer-left', 'drawer-right'] as const, 'dropdown'),
+      mobile_align: pick(options.mobile_align, ['left', 'center', 'right'] as const, 'left'),
+      mobile_actions: pick(options.mobile_actions, ['menu', 'bar', 'hidden'] as const, 'menu'),
+    };
     case 'footer': return { columns: clampInt(options.columns, 1, maxFooterColumns, 1) };
     case 'sidebar': {
       const behavior = pick(options.behavior, ['scroll', 'sticky', 'fixed'] as const, options.sticky === true ? 'sticky' : 'scroll');
@@ -818,6 +854,7 @@ const previewFlagKey = 'rwp_theme_preview';
 let cached: Promise<ThemeSettings> | null = null;
 let current: ThemeSettings | null = null;
 let previewMode = false;
+let previewEmbed = false;
 const listeners = new Set<(theme: ThemeSettings) => void>();
 
 const publish = (theme: ThemeSettings) => {
@@ -859,9 +896,17 @@ export const clearPreviewDraft = () => {
 export const initThemePreview = (): boolean => {
   try {
     const param = new URLSearchParams(window.location.search).get('theme_preview');
-    if (param === '1') sessionStorage.setItem(previewFlagKey, '1');
-    if (param === '0') sessionStorage.removeItem(previewFlagKey);
-    previewMode = sessionStorage.getItem(previewFlagKey) === '1' && readPreviewDraft() !== null;
+    if (param === 'embed') {
+      // The Theme Editor's header preview frame. Nothing is stored: the frame shares sessionStorage with the admin
+      // tab, which must not turn into a preview when it next opens the site.
+      previewEmbed = readPreviewDraft() !== null;
+      previewMode = previewEmbed;
+      if (previewEmbed) holdNavigation();
+    } else {
+      if (param === '1') sessionStorage.setItem(previewFlagKey, '1');
+      if (param === '0') sessionStorage.removeItem(previewFlagKey);
+      previewMode = sessionStorage.getItem(previewFlagKey) === '1' && readPreviewDraft() !== null;
+    }
   } catch {
     previewMode = false;
   }
@@ -877,6 +922,19 @@ export const initThemePreview = (): boolean => {
 };
 
 export const isThemePreview = () => previewMode;
+
+/** True inside the Theme Editor's header preview frame (?theme_preview=embed). */
+export const isThemePreviewEmbed = () => previewEmbed;
+
+/** In the preview frame links and forms stay put: leaving the page would leave the preview. */
+const holdNavigation = () => {
+  document.documentElement.classList.add('rwpt-embed');
+  document.addEventListener('click', (event) => {
+    const link = (event.target as Element | null)?.closest?.('a[href]');
+    if (link) event.preventDefault();
+  }, true);
+  document.addEventListener('submit', (event) => event.preventDefault(), true);
+};
 
 export const exitThemePreview = () => {
   try {

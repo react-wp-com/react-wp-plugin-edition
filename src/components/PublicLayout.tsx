@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import styles from './PublicLayout.module.css';
 import AdminToolbar from './AdminToolbar';
 import { ThemeChromeProvider, ThemeFooter, ThemeHeader, ThemePreviewBanner, useThemeDocument, type ThemeChrome } from './theme/ThemeLayoutRenderer';
+import { isThemePreviewEmbed } from '../lib/theme';
 import { loadWidgetAreas } from '../lib/widgets';
 import { HookSlot } from '../core/HookSlot';
 import { firePublicViewEnd, firePublicViewStart, registerShutdownHook } from '../lib/rwp-api/lifecycle';
@@ -61,7 +62,9 @@ export default function PublicLayout({
   showFooter = true,
 }: PublicLayoutProps) {
   const [widgets, setWidgets] = useState<ThemeChrome['widgets']>(null);
-  const showToolbar = Boolean(adminEmail) && (toolbar === 'everyone' || (toolbar === 'admins' && canAccessAdmin(role)));
+  // The Theme Editor's header preview frame shows the site as a visitor sees it, with the header being edited.
+  const embedded = isThemePreviewEmbed();
+  const showToolbar = !embedded && Boolean(adminEmail) && (toolbar === 'everyone' || (toolbar === 'admins' && canAccessAdmin(role)));
   useThemeDocument();
 
   useEffect(() => {
@@ -108,7 +111,9 @@ export default function PublicLayout({
         */}
         <HookSlot name="before_header" args={{ layout }} />
         {/* A published Page Builder header or footer template replaces the Theme Editor's. */}
-        {showHeader && <SiteTemplate types={['header']} layoutWidth={layout} fallback={<ThemeHeader layoutWidth={layout} />} />}
+        {showHeader && (embedded
+          ? <ThemeHeader layoutWidth={layout} />
+          : <SiteTemplate types={['header']} layoutWidth={layout} fallback={<ThemeHeader layoutWidth={layout} />} />)}
         <HookSlot name="after_header" args={{ layout }} />
         {children}
         </div>
@@ -120,9 +125,9 @@ export default function PublicLayout({
         <HookSlot name="after_footer" args={{ layout }} />
         </div>
         {/* Settings → Floating Login. Renders nothing when switched off or for someone signed in. */}
-        <FloatingLoginButton />
+        {!embedded && <FloatingLoginButton />}
         {/* Settings → Cookies & Privacy. The first-visit choice, and the button that reopens it. */}
-        <CookieBanner />
+        {!embedded && <CookieBanner />}
         <ThemePreviewBanner />
       </div>
     </ThemeChromeProvider>
