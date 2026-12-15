@@ -296,8 +296,8 @@
 
 /* Left, center and right slots (CompactHeaderRow): a centered logo stays centered whatever sits beside it. */
 .rwp-header .rwpt-zones.rwpt-zones-compact {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  justify-content: space-between;
   flex: 1;
   flex-wrap: nowrap;
   align-items: center;
@@ -305,12 +305,27 @@
 }
 
 /* The side slots keep their buttons on one line; the logo and title in the middle give way first. */
-.rwp-header .rwpt-zones-compact > .rwpt-zone { flex-wrap: nowrap; gap: 10px; min-width: min-content; }
-.rwp-header .rwpt-zones-compact > .rwpt-zone-center { min-width: 0; }
+.rwp-header .rwpt-zones-compact > .rwpt-zone { flex: 0 1 auto; flex-wrap: nowrap; gap: 10px; min-width: 0; }
+/* The zone with the menu button or the action buttons never gives up its width; the logo zone is what shrinks. */
+.rwp-header .rwpt-zones-compact > .rwpt-zone:has(.rwp-nav-toggle, .rwp-header-actions) { flex-shrink: 0; }
+.rwp-header .rwpt-zones-compact > .rwpt-zone:has(.rwpt-block-site-logo) { flex: 1 1 auto; }
+.rwp-header .rwpt-zones-compact.rwpt-zones-centered {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
 .rwp-header .rwpt-zones-compact .rwp-header-actions { flex-wrap: nowrap; white-space: nowrap; }
 .rwp-header .rwpt-zones-compact > .rwpt-zone-center { justify-content: center; }
-.rwp-header .rwpt-zones-compact > .rwpt-zone-end { justify-content: flex-end; margin-inline-start: 0; }
+.rwp-header .rwpt-zones-compact > .rwpt-zone-end { justify-content: flex-end; margin-inline-start: auto; }
 .rwp-header .rwpt-zones-compact .rwpt-block-site-logo { min-width: 0; }
+
+/* Very small screens: less padding, a smaller logo and title, one-line title, and no tagline (it only wraps into a column). */
+@media (max-width: 480px) {
+  .rwp-header.rwpt-compact { padding-inline: 14px; gap: 8px; }
+  .rwp-header.rwpt-compact .rwp-brand { gap: 8px; }
+  .rwp-header.rwpt-compact .rwp-brand img { height: auto !important; max-height: 36px; max-width: 120px; }
+  .rwp-header.rwpt-compact .rwp-brand strong { font-size: 1.1rem; line-height: 1.2; }
+  .rwp-header.rwpt-compact .rwpt-brand-tagline { display: none; }
+}
 
 /* The menu itself: a panel under the header (Drop down) … */
 .rwp-header.rwpt-compact .rwp-nav {

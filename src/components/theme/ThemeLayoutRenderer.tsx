@@ -189,7 +189,7 @@ function Brand() {
       {(showTitle || showTagline) && (
         <span className={layoutStyles.brandText}>
           {showTitle && <strong>{siteTitle}</strong>}
-          {showTagline && <span>{branding?.site_tagline}</span>}
+          {showTagline && <span className="rwpt-brand-tagline">{branding?.site_tagline}</span>}
         </span>
       )}
     </a>
@@ -582,10 +582,13 @@ function CompactHeaderRow({ blocks, options }: { blocks: ThemeBlock[]; options: 
   const otherSlot = brandSlot === 'center' || brandSlot === toggleSlot ? opposite(toggleSlot) : toggleSlot;
   const visible = blocks.filter((block) => block.style.visible);
   const slotFor = (block: ThemeBlock) => (block.type === 'site-logo' ? brandSlot : block.type === 'primary-menu' ? toggleSlot : otherSlot);
+  const hasCenter = visible.some((block) => slotFor(block) === 'center');
   return (
-    <div className="rwpt-zones rwpt-zones-centered rwpt-zones-compact">
+    <div className={`rwpt-zones rwpt-zones-compact${hasCenter ? ' rwpt-zones-centered' : ''}`}>
       {(['start', 'center', 'end'] as const).map((zone) => {
         const items = visible.filter((block) => slotFor(block) === zone);
+        // An empty slot is not drawn: with no centered block the row is two ends, and the logo gets all the room left.
+        if (!items.length) return null;
         const menu = items.filter((block) => block.type === 'primary-menu');
         const rest = items.filter((block) => block.type !== 'primary-menu');
         return (
