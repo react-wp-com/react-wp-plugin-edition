@@ -26,13 +26,19 @@ interface MetaSource {
   keywordsEnabled?: boolean;
 }
 
+/** "Title — Site", or just the title when adding the site name would pass 60 characters (what a search result shows). Same rule as server/seo.mjs. */
+const withSiteTitle = (title: string, siteTitle: string): string => {
+  const full = `${title} — ${siteTitle}`;
+  return full.length > 60 ? title : full;
+};
+
 /**
  * Single source of truth for a page's meta tags. The server injects these into the HTML and
  * the client re-applies them on navigation; sharing one builder keeps the two from drifting.
  */
 export const buildMeta = (page: Partial<Page> | null, source: MetaSource): PageMeta => {
   const title = page?.seo_title?.trim()
-    || (page?.title ? `${page.title} — ${source.siteTitle}` : source.siteTitle);
+    || (page?.title ? withSiteTitle(page.title, source.siteTitle) : source.siteTitle);
   const description = page?.meta_description?.trim()
     || page?.excerpt?.trim()
     || (page?.content ? makeExcerpt(page.content, 30) : source.siteTagline || '');

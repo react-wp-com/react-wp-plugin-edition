@@ -204,6 +204,15 @@ async function renderSeoTags(pathname, origin, config, options, app) {
   }
 }
 
+/** A title longer than this is cut short in search results. */
+export const TITLE_MAX = 60;
+
+/** "Title — Site", or just the title when adding the site name would pass what a search result shows. */
+export const withSiteTitle = (title, siteTitle) => {
+  const full = `${title} — ${siteTitle}`;
+  return full.length > TITLE_MAX ? String(title) : full;
+};
+
 /** The columns of a marketplace plugin that its tags and text are written from (a PostgREST `select`). */
 export const PLUGIN_COLUMNS = 'select=slug,title,description,category,long_description,icon_url,banner_url,created_at,updated_at';
 
@@ -217,7 +226,7 @@ export const pluginAsPage = (plugin, options) => {
   const description = String(plugin.description || '').trim() || `${plugin.title} is a ${kind} plugin for ${siteTitle}.`;
   return {
     title: plugin.title,
-    seo_title: `${plugin.title}: ${siteTitle} plugin for ${kind}`,
+    seo_title: [`${plugin.title}: ${siteTitle} plugin for ${kind}`, `${plugin.title} — ${siteTitle}`].find((text) => text.length <= TITLE_MAX) || plugin.title,
     meta_description: description,
     content: `<p>${escapeHtml(description)}</p>${plugin.long_description || ''}`,
     og_image: plugin.banner_url || plugin.icon_url || '',
@@ -238,7 +247,7 @@ export function buildSeoTags({ page, slug, origin, options, app, category = null
   const tagline = options.site_tagline || options.site_description || '';
   const cleanOrigin = origin.replace(/\/$/, '');
   const title = page?.seo_title?.trim()
-    || (page?.title ? `${page.title} — ${siteTitle}` : siteTitle);
+    || (page?.title ? withSiteTitle(page.title, siteTitle) : siteTitle);
   const description = page?.meta_description?.trim()
     || page?.excerpt?.trim()
     || (page?.content ? truncate(page.content, 30) : tagline);
