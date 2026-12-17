@@ -13,7 +13,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { configureSecuritySettings, refreshSecuritySettings, securitySettings } from './middleware/securitySettings.mjs';
-import { buildSeoTags, categoryAsPage, readSeoSettings } from './seo.mjs';
+import { PLUGIN_COLUMNS, buildSeoTags, categoryAsPage, pluginAsPage, readSeoSettings } from './seo.mjs';
 import { buildSeoBody, withSeoBody } from './seoContent.mjs';
 import { buildRobots, buildSitemap } from './sitemap.mjs';
 import { normalizeStaticPath, shellTemplateFor, staticFileFor } from './staticPages.mjs';
@@ -68,7 +68,7 @@ const withTags = (shell, tags, body = '') => {
 
 /**
  * After `writeStaticPages`: one HTML file with its own meta tags per published page, post and category
- * archive, over the
+ * archive and marketplace plugin, over the
  * static snapshot where there is one. Nothing here fails a build; returns the addresses written.
  */
 export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globalThis.fetch }) {
@@ -77,6 +77,7 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
   let options;
   let app;
   let categories = [];
+  let plugins = [];
   const mediaByUrl = new Map();
   try {
     const key = config.supabasePublishableKey;
@@ -93,6 +94,13 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
       signal: AbortSignal.timeout(15_000),
     });
     if (listed.ok) categories = await listed.json();
+    // Marketplace plugins (RWP Plugin Marketplace): approved listings only, which is all the publishable key can read.
+    // A site without that plugin has no table, and the answer is just an error.
+    const listedPlugins = await fetchImpl(`${base}/rwp_plugins?${PLUGIN_COLUMNS}&status=eq.approved&limit=500`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => null);
+    if (listedPlugins?.ok) plugins = await listedPlugins.json();
     // Alt text for each page's featured image (its social image).
     const library = await fetchImpl(`${base}/media?select=url,alt_text,width,height&limit=5000`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
@@ -113,6 +121,10 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
     ...(Array.isArray(categories) ? categories : [])
       .filter((row) => row?.slug && row.name)
       .map((row) => ({ address: normalizeStaticPath(`/category/${row.slug}`), page: categoryAsPage(row, options), slug: `category/${row.slug}` }))
+      .filter((target) => target.address),
+    ...(Array.isArray(plugins) ? plugins : [])
+      .filter((row) => row?.slug && row.title)
+      .map((row) => ({ address: normalizeStaticPath(`/plugins/${row.slug}`), page: pluginAsPage(row, options), slug: `plugins/${row.slug}` }))
       .filter((target) => target.address),
   ];
   const shell = await readFile(path.join(distDir, shellTemplateFor(distDir)), 'utf8');

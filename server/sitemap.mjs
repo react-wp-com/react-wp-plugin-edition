@@ -56,6 +56,15 @@ const fetchCategories = async (config) => {
   }
 };
 
+const fetchPlugins = async (config) => {
+  try {
+    // RWP Plugin Marketplace: approved listings only. A site without it has no table.
+    return await get(config, 'rwp_plugins?select=slug,updated_at&status=eq.approved&order=slug.asc&limit=500');
+  } catch {
+    return [];
+  }
+};
+
 const urlEntry = (loc, lastmod, changefreq, priority) => [
   '  <url>',
   `    <loc>${escapeXml(loc)}</loc>`,
@@ -74,10 +83,12 @@ export async function buildSitemap(origin, config) {
 
   let entries = [];
   let categories = [];
+  let plugins = [];
   if (config?.supabaseUrl && config?.supabasePublishableKey) {
-    [entries, categories] = await Promise.all([
+    [entries, categories, plugins] = await Promise.all([
       fetchEntries(config).catch(() => []),
       fetchCategories(config),
+      fetchPlugins(config),
     ]);
   }
 
@@ -98,6 +109,9 @@ export async function buildSitemap(origin, config) {
     ...(Array.isArray(categories) ? categories : [])
       .filter((row) => row?.slug && used.has(String(row.id)))
       .map((row) => urlEntry(`${cleanOrigin}/category/${row.slug}`, null, 'weekly', '0.4')),
+    ...(Array.isArray(plugins) ? plugins : [])
+      .filter((row) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(String(row?.slug)))
+      .map((row) => urlEntry(`${cleanOrigin}/plugins/${encodeURIComponent(row.slug)}`, row.updated_at, 'monthly', '0.6')),
   ];
 
   cache.xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;

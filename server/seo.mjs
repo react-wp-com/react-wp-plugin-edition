@@ -166,10 +166,15 @@ async function renderSeoTags(pathname, origin, config, options, app) {
   try {
     const slug = pathname.replace(/^\/+|\/+$/g, '').replace(/^(posts|pages)\//, '');
     let page = null;
-    const category = /^category\/([^/]+)$/.exec(slug)?.[1];
-    if (category) {
-      const rows = await get(baseUrl, key, `categories?slug=eq.${encodeURIComponent(decodeURIComponent(category))}&select=name,slug,description&limit=1`);
+    const categorySlug = /^category\/([^/]+)$/.exec(slug)?.[1];
+    const pluginSlug = /^plugins\/([^/]+)$/.exec(slug)?.[1];
+    if (categorySlug) {
+      const rows = await get(baseUrl, key, `categories?slug=eq.${encodeURIComponent(decodeURIComponent(categorySlug))}&select=name,slug,description&limit=1`);
       if (rows?.[0]) page = categoryAsPage(rows[0], options);
+    } else if (pluginSlug) {
+      // A marketplace plugin's own page (RWP Plugin Marketplace). Only approved listings are readable with this key.
+      const rows = await get(baseUrl, key, `rwp_plugins?slug=eq.${encodeURIComponent(decodeURIComponent(pluginSlug))}&status=eq.approved&${PLUGIN_COLUMNS}&limit=1`).catch(() => null);
+      if (rows?.[0]) page = pluginAsPage(rows[0], options);
     } else if (slug) {
       const rows = await get(baseUrl, key, `pages?slug=eq.${encodeURIComponent(slug)}&status=eq.published&limit=1`);
       page = rows?.[0] || null;
@@ -191,13 +196,35 @@ async function renderSeoTags(pathname, origin, config, options, app) {
       postCategory = found?.[0] || null;
     }
     return {
-      tags: buildSeoTags({ page, slug, origin, options, app, category }),
-      body: page && !page.noindex ? buildSeoBody({ page, image, site: { title: options.site_title, menu: options.menu_links, category } }) : '',
+      tags: buildSeoTags({ page, slug, origin, options, app, category: postCategory }),
+      body: page && !page.noindex ? buildSeoBody({ page, image, site: { title: options.site_title, menu: options.menu_links, category: postCategory } }) : '',
     };
   } catch {
     return none;
   }
 }
+
+/** The columns of a marketplace plugin that its tags and text are written from (a PostgREST `select`). */
+export const PLUGIN_COLUMNS = 'select=slug,title,description,category,long_description,icon_url,banner_url,created_at,updated_at';
+
+/**
+ * A marketplace plugin's page (`/plugins/<slug>`) described the way `buildSeoTags` and `buildSeoBody` read a page: a title that says
+ * what it is, its short description (and its long one, which the body cleans), so a crawler that does not run JavaScript sees both.
+ */
+export const pluginAsPage = (plugin, options) => {
+  const siteTitle = options.site_title || 'React-WP';
+  const kind = String(plugin.category || 'utility');
+  const description = String(plugin.description || '').trim() || `${plugin.title} is a ${kind} plugin for ${siteTitle}.`;
+  return {
+    title: plugin.title,
+    seo_title: `${plugin.title}: ${siteTitle} plugin for ${kind}`,
+    meta_description: description,
+    content: `<p>${escapeHtml(description)}</p>${plugin.long_description || ''}`,
+    og_image: plugin.banner_url || plugin.icon_url || '',
+    created_at: plugin.created_at,
+    updated_at: plugin.updated_at,
+  };
+};
 
 /** A category archive described the way `buildSeoTags` reads a page. */
 export const categoryAsPage = (category, options) => ({

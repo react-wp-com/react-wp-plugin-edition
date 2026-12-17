@@ -20,16 +20,18 @@
       #rwp-seo-content a { color: #2271b1; }
     </style>
     <script>
-      // Safety net for src/lib/seoShell.ts: reveal the app only once it has drawn a <main> or <article> of its own,
-      // checked twice a second for 30 seconds. An empty or half-built #root is never revealed: the server's copy of
-      // the page stays on screen instead.
+      // Safety net for src/lib/seoShell.ts: reveal the app once it has drawn a <main> or <article> of its own, checked
+      // twice a second for 30 seconds. After six seconds any text in #root that is not a loading message is enough, for
+      // a screen (a plugin's page, say) that draws neither. An empty or half-built #root is never revealed: the server's
+      // copy of the page stays on screen instead.
       (function () {
         var checks = 0;
         var timer = setInterval(function () {
           var root = document.getElementById("root");
           var done = document.documentElement.classList.contains("rwp-app-ready");
           if (done || ++checks > 60) { clearInterval(timer); return; }
-          if (root && root.querySelector("main, article") && !root.querySelector("[role=status]") && root.textContent.indexOf("Loading…") < 0) {
+          var drawn = root && !root.querySelector("[role=status]") && !/Loading[\w ]{0,20}…/.test(root.textContent) && (root.querySelector("main, article") || (checks > 12 && root.textContent.trim().length > 80));
+          if (drawn) {
             document.documentElement.classList.add("rwp-app-ready");
             clearInterval(timer);
           }
