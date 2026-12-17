@@ -88,7 +88,7 @@ export const backupAreas: BackupArea[] = [
     label: 'Plugin marketplace',
     description: 'The marketplace catalogue, licences, purchases, invoices, refunds, tickets and marketplace settings.',
     tables: ['rwp_plugin*', 'rwp_marketplace*', 'rwp_license*', 'rwp_site_*', 'rwp_refund*', 'rwp_external_*',
-      'rwp_seller_*', 'rwp_ticket_*', 'rwp_store_*'],
+      'rwp_seller_*', 'rwp_ticket_*', 'rwp_store_*', 'rwp_credit_*', 'rwp_referral*'],
     options: ['rwp_marketplace_*'],
     plugin: 'rwp-plugin-marketplace',
   },

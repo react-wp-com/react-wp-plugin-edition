@@ -775,8 +775,10 @@
 }
 
 /* The layer and the textarea must match exactly, or the caret drifts from the text. */
+/* .codeInput is written with .codeArea so a surrounding form's `.form textarea` rule cannot paint
+   over the highlighted copy (the text editor's Text tab sits inside one). */
 .codeLayer,
-.codeInput {
+.codeArea .codeInput {
   position: absolute;
   inset: 0;
   box-sizing: border-box;
@@ -803,7 +805,7 @@
   display: none;
 }
 
-.codeInput {
+.codeArea .codeInput {
   resize: none;
   outline: 0;
   color: transparent;
@@ -1107,3 +1109,8 @@
   border: 0;
   transform-origin: top left;
 }
+
+/* Theme Editor → Fonts */
+.fontPanel { display: flex; flex-direction: column; gap: 14px; max-width: 640px; }
+.fontPanel label { display: flex; flex-direction: column; gap: 5px; color: #475569; font-size: .84rem; font-weight: 700; }
+.fontPanel input, .fontPanel select { box-sizing: border-box; width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; color: #1e293b; background: #fff; font: inherit; font-weight: 400; }

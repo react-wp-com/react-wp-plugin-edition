@@ -166,6 +166,9 @@
   padding-top: 12px;
 }
 
+/* At the top of the sidebar there is nothing above to be pushed away from. */
+.formAside > .formActions:first-child { margin-top: 0; padding-top: 0; }
+
 .primaryButton,
 .secondaryButton {
   border-radius: 6px;

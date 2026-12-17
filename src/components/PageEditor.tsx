@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { readFormDraft, removeFormDraft, removeHistory, writeFormDraft } from '../lib/editorDrafts';
 import { client } from '../lib/db';
 import type { Category, Page } from '../lib/types';
 import { canPublishPosts, type UserRole } from '../lib/roles';
@@ -51,8 +52,34 @@ const empty = {
   sidebar_side: 'default', sidebar_behavior: 'default', featured_image_alt: '',
 };
 
+const formFrom = (page: Page) => ({
+  title: page.title, slug: page.slug, content: page.content || '', excerpt: page.excerpt || '',
+  status: page.status === 'published' ? 'published' : 'draft', is_post: page.is_post,
+  category_id: page.category_id || '', featured_category_id: page.featured_category_id || '',
+  posts_limit: page.posts_limit || 6, display_layout: page.display_layout || 'grid',
+  layout: page.layout || 'boxed', show_sidebar: Boolean(page.show_sidebar),
+  // Rows from before the 20261002 migration have no such column: they always showed both.
+  show_header: page.show_header !== false, show_footer: page.show_footer !== false,
+  comments_open: page.comments_open !== false,
+  seo_title: page.seo_title || '', meta_description: page.meta_description || '',
+  focus_keyword: page.focus_keyword || '', canonical_url: page.canonical_url || '',
+  noindex: Boolean(page.noindex), og_title: page.og_title || '',
+  og_description: page.og_description || '', og_image: page.og_image || '',
+  twitter_card: page.twitter_card || 'summary_large_image',
+  meta_keywords: page.meta_keywords || '',
+  sidebar_side: page.sidebar_side || 'default', sidebar_behavior: page.sidebar_behavior || 'default',
+  featured_image_alt: page.featured_image_alt || '',
+});
+
 export default function PageEditor({ page, initialIsPost = false, onSaved, onCancel, role }: PageEditorProps) {
-  const [form, setForm] = useState(() => newContent(initialIsPost));
+  const draftKey = page ? `content-${page.id}` : initialIsPost ? 'new-post' : 'new-page';
+  const [restored, setRestored] = useState(() => readFormDraft<ReturnType<typeof newContent>>(draftKey));
+  // The saved version (or the empty form); anything different from it is unsaved work.
+  const [baseline, setBaseline] = useState(() => (page ? formFrom(page) : newContent(initialIsPost)));
+  // Changed to rebuild the text editor after a discard.
+  const [editorRun, setEditorRun] = useState(0);
+  // Filled from the first render, so the editor's undo history never starts with an empty page.
+  const [form, setForm] = useState(() => (restored ? { ...baseline, ...restored.form } : baseline));
   const [categories, setCategories] = useState<Category[]>([]);
   const [slugTouched, setSlugTouched] = useState(Boolean(page));
   const [excerptLength, setExcerptLength] = useState(defaultExcerptLength);
@@ -73,24 +100,10 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
   }, []);
 
   useEffect(() => {
-    setForm(page ? {
-      title: page.title, slug: page.slug, content: page.content || '', excerpt: page.excerpt || '',
-      status: page.status === 'published' ? 'published' : 'draft', is_post: page.is_post,
-      category_id: page.category_id || '', featured_category_id: page.featured_category_id || '',
-      posts_limit: page.posts_limit || 6, display_layout: page.display_layout || 'grid',
-      layout: page.layout || 'boxed', show_sidebar: Boolean(page.show_sidebar),
-      // Rows from before the 20261002 migration have no such column: they always showed both.
-      show_header: page.show_header !== false, show_footer: page.show_footer !== false,
-      comments_open: page.comments_open !== false,
-      seo_title: page.seo_title || '', meta_description: page.meta_description || '',
-      focus_keyword: page.focus_keyword || '', canonical_url: page.canonical_url || '',
-      noindex: Boolean(page.noindex), og_title: page.og_title || '',
-      og_description: page.og_description || '', og_image: page.og_image || '',
-      twitter_card: page.twitter_card || 'summary_large_image',
-      meta_keywords: page.meta_keywords || '',
-      sidebar_side: page.sidebar_side || 'default', sidebar_behavior: page.sidebar_behavior || 'default',
-      featured_image_alt: page.featured_image_alt || '',
-    } : newContent(initialIsPost));
+    const saved = page ? formFrom(page) : newContent(initialIsPost);
+    const draft = readFormDraft<typeof saved>(draftKey);
+    setBaseline(saved);
+    setForm(draft ? { ...saved, ...draft.form } : saved);
     setSlugTouched(Boolean(page));
     const supabase = client;
     void supabase.from('categories').select('*').order('name').then(({ data, error: queryError }) => {
@@ -103,7 +116,23 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
       }
       else setCategories((data || []) as Category[]);
     });
-  }, [initialIsPost, page]);
+  }, [draftKey, initialIsPost, page]);
+
+  // Every change is kept in this browser until it is saved, so closing the page loses nothing.
+  useEffect(() => {
+    if (JSON.stringify(form) === JSON.stringify(baseline)) removeFormDraft(draftKey);
+    else writeFormDraft(draftKey, form, page?.updated_at ?? '');
+  }, [baseline, draftKey, form, page]);
+
+  const discardDraft = () => {
+    if (!window.confirm('Discard the unsaved changes and go back to the last saved version?')) return;
+    removeFormDraft(draftKey);
+    removeHistory(draftKey);
+    setRestored(null);
+    setForm(baseline);
+    setSlugTouched(Boolean(page));
+    setEditorRun((run) => run + 1);
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -177,6 +206,10 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
           update: Boolean(page),
         });
       }
+      removeFormDraft(draftKey);
+      // A new item gets its own id now; its steps must not turn up in the next new one.
+      if (!page) removeHistory(draftKey);
+      setRestored(null);
       // Stay on this screen: read the row back (a new item now has an id) and hand it over.
       let saved: Page | null = null;
       if (savedId !== undefined) {
@@ -202,6 +235,13 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
       <div className={styles.pageIntro}><h2 id="page-editor-heading">{page ? 'Edit content' : 'New content'}</h2><p>Create a static page or blog post from the same editor.</p>{page && (() => { const link = pageViewLink(page); return <a className={styles.secondaryButton} href={link.href} target="_blank" rel="noreferrer">👁 {link.label}</a>; })()}{page && rwp.getContentActions(page).map((action) => <a key={action.id} className={styles.secondaryButton} href={action.href(page)}>{action.label}</a>)}</div>
       {error && <div className={styles.error} role="alert">{error}</div>}
       {notice && <div className={styles.success} role="status">{notice}</div>}
+      {restored && (
+        <div className={styles.success} role="status">
+          Unsaved changes from {new Date(restored.savedAt).toLocaleString()} were restored. They are not live until you save.
+          {restored.base !== (page?.updated_at ?? '') && ' The saved version has changed since then, so saving will overwrite those newer changes.'}
+          {' '}<button type="button" className={styles.secondaryButton} onClick={discardDraft}>Discard changes</button>
+        </div>
+      )}
       <form className={styles.form} onSubmit={submit}>
         <div className={styles.formMain}>
           <label>Title<input value={form.title} required onChange={(e) => setForm((c) => ({ ...c, title: e.target.value, slug: slugTouched ? c.slug : slugify(e.target.value) }))} /></label>
@@ -209,7 +249,7 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
               descendant, which would be the editor toolbar's format <select>. */}
           <div className={styles.editorField}>
             <span>Content</span>
-            <ClassicEditor value={form.content} title={form.title} onChange={(content) => field('content', content)} placeholder="Start writing your content…" />
+            <ClassicEditor key={`${draftKey}-${editorRun}`} draftKey={draftKey} value={form.content} title={form.title} onChange={(content) => field('content', content)} placeholder="Start writing your content…" />
           </div>
           <label>Excerpt<textarea rows={4} value={form.excerpt} onChange={(e) => field('excerpt', e.target.value)} placeholder="Leave empty to generate one from the content" /><button type="button" className={styles.secondaryButton} onClick={() => field('excerpt', makeExcerpt(form.content, excerptLength, excerptUnit))}>Generate from content</button></label>
           <SeoPanel
@@ -223,6 +263,13 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
           />
         </div>
         <aside className={styles.formAside}>
+          {/* First, so saving does not mean scrolling past every setting. */}
+          <div className={styles.formActions}><button type="button" className={styles.secondaryButton} onClick={onCancel}>Cancel</button><button className={styles.primaryButton} disabled={loading}>{loading ? 'Saving…' : 'Save content'}</button></div>
+          <fieldset className={styles.checkGroup}>
+            <legend>Comments</legend>
+            <label className={styles.checkRow}><input type="checkbox" checked={form.comments_open} onChange={(e) => field('comments_open', e.target.checked)} /> Allow comments</label>
+            <span className={styles.help}>Untick to stop new comments on this page or post.</span>
+          </fieldset>
           <label>Slug<input value={form.slug} required onChange={(e) => { setSlugTouched(true); field('slug', e.target.value); }} /><span className={styles.help}>Lowercase letters, numbers, and hyphens.</span></label>
           <fieldset className={styles.checkGroup}>
             <legend>Content type</legend>
@@ -254,7 +301,6 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
             <label className={styles.checkRow}><input type="checkbox" checked={form.show_header} onChange={(e) => field('show_header', e.target.checked)} /> Show header &amp; navigation</label>
             <label className={styles.checkRow}><input type="checkbox" checked={form.show_sidebar} onChange={(e) => field('show_sidebar', e.target.checked)} /> Show sidebar</label>
             <label className={styles.checkRow}><input type="checkbox" checked={form.show_footer} onChange={(e) => field('show_footer', e.target.checked)} /> Show footer</label>
-            <label className={styles.checkRow}><input type="checkbox" checked={form.comments_open} onChange={(e) => field('comments_open', e.target.checked)} /> Allow comments</label>
             <span className={styles.help}>Turn the header and footer off for landing pages. The admin toolbar still shows for signed-in people.</span>
           </fieldset>
           <fieldset className={styles.checkGroup}>
@@ -270,7 +316,6 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
             <span className={styles.help}>Only used when Show sidebar is ticked. Sticky keeps the sidebar in view while the content scrolls and stops where the content ends; a tall sidebar scrolls inside itself. Unticked follows Appearance → Theme Editor → Sidebar. Phones always show the sidebar below the content.</span>
           </fieldset>
           <label>Status<select value={form.status} disabled={!canPublishPosts(role)} onChange={(e) => field('status', e.target.value)}><option value="draft">Draft</option><option value="published">Published</option></select></label>
-          <div className={styles.formActions}><button type="button" className={styles.secondaryButton} onClick={onCancel}>Cancel</button><button className={styles.primaryButton} disabled={loading}>{loading ? 'Saving…' : 'Save content'}</button></div>
         </aside>
       </form>
       {picking && (

@@ -10,7 +10,7 @@ import {
  * decides which area changes and what enters history.
  */
 
-export type EditorTab = ThemeAreaId | 'colors' | 'css';
+export type EditorTab = ThemeAreaId | 'colors' | 'fonts' | 'css';
 
 export interface EditorState {
   saved: ThemeSettings;
@@ -39,6 +39,7 @@ export type EditorAction =
   | { type: 'setColor'; id: string; value: string }
   /** A preset: every colour at once, as one undo step. */
   | { type: 'setColors'; colors: Record<string, string> }
+  | { type: 'setFonts'; fonts: ThemeLayout['fonts'] }
   | { type: 'resetTab'; tab: EditorTab }
   | { type: 'undo' }
   | { type: 'redo' };
@@ -53,6 +54,7 @@ export const tabCodeFields: Record<EditorTab, ThemeCodeField[]> = {
   comments: ['custom_comments_css'],
   index: [],
   colors: [],
+  fonts: [],
   css: ['custom_css'],
 };
 
@@ -123,10 +125,13 @@ export function themeEditorReducer(state: EditorState, action: EditorAction): Ed
     }
     case 'setColors':
       return commit(state, { ...draft, layout: { ...draft.layout, colors: { ...action.colors } } });
+    case 'setFonts':
+      return commit(state, { ...draft, layout: { ...draft.layout, fonts: action.fonts } });
     case 'resetTab': {
       let next: ThemeSettings = { ...draft };
       tabCodeFields[action.tab].forEach((field) => { next[field] = ''; });
       if (action.tab === 'colors') next = { ...next, layout: { ...next.layout, colors: {} } };
+      else if (action.tab === 'fonts') next = { ...next, layout: { ...next.layout, fonts: { body: '', heading: '', custom: [] } } };
       else if (action.tab !== 'css') next = withArea(next, action.tab, defaultAreaLayout(action.tab));
       return commit(state, next);
     }

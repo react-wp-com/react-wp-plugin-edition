@@ -5,6 +5,7 @@
 
 import { sanitizeTrackingHtml } from '../src/lib/scriptSanitizer.js';
 import { themeColorCss } from '../src/lib/themeColors.js';
+import { themeFontCss } from '../src/lib/themeFonts.js';
 import { preloaderScriptTag } from '../src/lib/preloader.js';
 import { buildSeoBody } from './seoContent.mjs';
 
@@ -145,7 +146,7 @@ const readTheme = async (baseUrl, key) => {
 /** Mirrors themeStylesheet and applyThemeDocument in the app. */
 const renderTheme = (theme) => {
   if (!theme) return { headEnd: '', bodyEnd: '' };
-  const css = [themeColorCss(theme.layout_structure?.colors), theme.custom_css, theme.custom_comments_css].filter((part) => String(part || '').trim()).join('\n\n');
+  const css = [themeFontCss(theme.layout_structure?.fonts), themeColorCss(theme.layout_structure?.colors), theme.custom_css, theme.custom_comments_css].filter((part) => String(part || '').trim()).join('\n\n');
   // "</style" would end the element early and turn the rest of the CSS into page markup.
   const style = css ? `<style id="rwp-theme-css">${css.replace(/<\/(style)/gi, '<\\/$1')}</style>` : '';
   return {

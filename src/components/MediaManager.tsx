@@ -403,8 +403,7 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
     }
   };
 
-  const saveExternal = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const saveExternal = async () => {
     setSavingUrl(true);
     setError('');
     setFeedback('');
@@ -1010,7 +1009,9 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
       )}
 
       {tab === 'url' && (
-        <form className={styles.urlTab} onSubmit={saveExternal}>
+        // Not a <form>, for the same reason as the move box above.
+        <div className={styles.urlTab}
+          onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); void saveExternal(); } }}>
           {folderSupport && (
             <label>Folder
               <input list={folderListId} value={uploadFolder} onChange={(event) => setUploadFolder(event.target.value)}
@@ -1019,7 +1020,7 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
           )}
           <label>Image URL
             <input value={urlForm.url} onChange={(event) => setUrlForm((current) => ({ ...current, url: event.target.value }))}
-              placeholder="https://example.com/image.jpg" required />
+              placeholder="https://example.com/image.jpg" />
           </label>
           <label>Title
             <input value={urlForm.title} onChange={(event) => setUrlForm((current) => ({ ...current, title: event.target.value }))} />
@@ -1030,17 +1031,19 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
           {/^https?:\/\//i.test(urlForm.url.trim()) && (
             <img className={styles.preview} src={urlForm.url.trim()} alt="Preview" />
           )}
-          <button type="submit" className={styles.primary} disabled={savingUrl}>
+          <button type="button" className={styles.primary} disabled={savingUrl} onClick={() => void saveExternal()}>
             {savingUrl ? 'Saving…' : 'Save to Library'}
           </button>
-        </form>
+        </div>
       )}
     </div>
   );
 
   if (!onClose) return body;
   return (
-    <div className={styles.backdrop} role="dialog" aria-modal="true" aria-label={heading}>
+    // Enter in a picker's search or folder box must not submit the editor form the picker opened in.
+    <div className={styles.backdrop} role="dialog" aria-modal="true" aria-label={heading}
+      onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
       {body}
     </div>
   );

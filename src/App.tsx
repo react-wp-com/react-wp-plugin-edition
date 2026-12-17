@@ -491,7 +491,7 @@ function InstalledDashboard({ supabase, onReconfigure }: { supabase: Client; onR
   } else if (section === 'content') {
     const backToList = () => navigate('content', 'all');
     content = editingPage ? (
-      <PageEditor role={role} page={editingPage} onSaved={(saved) => setEditingPage(saved ?? editingPage)} onCancel={() => setEditingPage(null)} />
+      <PageEditor key={editingPage.id} role={role} page={editingPage} onSaved={(saved) => setEditingPage(saved ?? editingPage)} onCancel={() => setEditingPage(null)} />
     ) : subsection === 'new-post' || subsection === 'new-page' ? (
       // Keyed so switching between Add post and Add page starts a fresh editor.
       <PageEditor key={subsection} role={role} initialIsPost={subsection === 'new-post'} onSaved={(saved) => (saved ? setEditingPage(saved) : backToList())} onCancel={backToList} />

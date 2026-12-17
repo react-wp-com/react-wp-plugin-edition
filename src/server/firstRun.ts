@@ -164,12 +164,12 @@ async function ownerFromPlatform(origin: string) {
  * site's addresses and its Vercel project, to the launcher's own address — the administrator (the owner chose this;
  * see the installer README for what it exposes). Best effort: false when it was not mailed.
  */
-async function mailKeysToOwner(central: string, site: string, secrets: Record<string, string>, repository: string): Promise<boolean> {
+async function mailKeysToOwner(central: string, site: string, secrets: Record<string, string>, repository: string, vercelToken: string): Promise<boolean> {
   const platform = siteOriginOf(central) || siteOriginOf(env().RWP_CENTRAL_URL) || DEFAULT_CATALOGUE_ORIGIN;
   const response = await fetch(`${platform}/api/plugins/rwp-saas-installer/auto-launch/secrets`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ site, secrets, ...(repository ? { repository } : {}) }),
+    body: JSON.stringify({ site, secrets, ...(repository ? { repository } : {}), ...(vercelToken ? { vercelToken } : {}) }),
     signal: AbortSignal.timeout(20000),
   }).catch(() => null);
   return Boolean(response?.ok);
@@ -317,7 +317,7 @@ export function registerFirstRunRoutes(app: Hono, { promoteAdmin }: { promoteAdm
         secretKey: setup.secretKey,
         databaseUrl: setup.databaseUrl,
         ...generated,
-      }, repository);
+      }, repository, str(c.req.header('x-vercel-oidc-token') || source.VERCEL_OIDC_TOKEN));
 
       // What to add in Vercel so this project carries the canonical names. Secret values that already live in
       // Vercel are never echoed back: the owner copies them there from the variable that holds them now.

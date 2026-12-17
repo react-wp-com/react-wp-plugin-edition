@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { normalizeThemeColors, themeColorCss } from './themeColors.js';
+import { normalizeThemeFonts, themeFontCss, type ThemeFonts } from './themeFonts.js';
 import { describeDbError, client } from './db';
 import { sanitizeTrackingHtml } from './scriptSanitizer.js';
 
@@ -351,6 +352,7 @@ export interface ThemeLayout {
   comments: AreaLayout<CommentsOptions>;
   index: AreaLayout<IndexOptions>;
   colors: ThemeColors;
+  fonts: ThemeFonts;
 }
 
 export type AnyAreaLayout = ThemeLayout[ThemeAreaId];
@@ -452,6 +454,7 @@ export const defaultLayout = (): ThemeLayout => ({
   comments: defaultAreaLayout('comments') as ThemeLayout['comments'],
   index: defaultAreaLayout('index') as ThemeLayout['index'],
   colors: {},
+  fonts: { body: '', heading: '', custom: [] },
 });
 
 // Normalisation ----------------------------------------------------------------------------
@@ -616,6 +619,7 @@ export const normalizeLayout = (raw: unknown, problems: string[] = []): ThemeLay
     comments: normalizeArea('comments', source.comments, problems) as ThemeLayout['comments'],
     index: normalizeArea('index', source.index, problems) as ThemeLayout['index'],
     colors: normalizeThemeColors(source.colors),
+    fonts: normalizeThemeFonts(source.fonts),
   };
 };
 
@@ -770,8 +774,8 @@ const themeToRow = (theme: ThemeSettings) => ({
 
 /** The stylesheet written into the page. server/seo.mjs concatenates the same two columns. */
 export const themeStylesheet = (theme: Pick<ThemeSettings, 'custom_css' | 'custom_comments_css' | 'layout'>) =>
-  // Colours first, so Custom CSS can still override them.
-  [themeColorCss(theme.layout.colors), theme.custom_css, theme.custom_comments_css].filter((part) => part.trim()).join('\n\n');
+  // Fonts first (@import), then colours, so Custom CSS can still override both.
+  [themeFontCss(theme.layout.fonts), themeColorCss(theme.layout.colors), theme.custom_css, theme.custom_comments_css].filter((part) => part.trim()).join('\n\n');
 
 const isMissingTable = (message: string) => /PGRST205|42P01|schema cache|does not exist/i.test(message);
 

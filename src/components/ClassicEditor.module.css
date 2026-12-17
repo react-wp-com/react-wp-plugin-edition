@@ -2,50 +2,71 @@
    `.form input/select/textarea` styles cannot win on equal specificity and
    clobber the toolbar's sizing. */
 
-.editor { border: 1px solid #cbd5e1; background: #fff; font-weight: 400; }
+.editor { border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-weight: 400; box-shadow: 0 1px 2px rgb(15 23 42 / 6%); }
 /* Pinned to the top of the nearest scroll container — the page in the post/page editors, the
    builder's panel body in the page builder — so the formatting controls stay reachable while a
    long document scrolls. Opaque background so the content passes underneath unseen. */
-.header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; gap: 8px; padding: 6px; border-bottom: 1px solid #cbd5e1; background: #f1f5f9; flex-wrap: wrap; }
-.toolbar { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.header { position: sticky; top: var(--rwp-admin-header-height, 0px); z-index: 2; border-bottom: 1px solid #cbd5e1; border-radius: 9px 9px 0 0; background: #f8fafc; }
+/* The page builder has its own scrolling panel, with no admin header over it. */
+:global([data-rwpb-shell]) .header { top: 0; }
+.topRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+.toolbar { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; padding: 6px 10px; }
 
 .editor .toolbar button,
 .editor .toolbar select,
+.editor .addImage,
+.editor .aiButton,
 .editor .modes button {
   box-sizing: border-box;
-  min-width: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
   width: auto;
-  height: 30px;
+  height: 32px;
   margin: 0;
-  padding: 0 4px;
+  padding: 0 6px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 6px;
   color: #334155;
   background: transparent;
   cursor: pointer;
   font: inherit;
-  font-size: .84rem;
+  font-size: .86rem;
   line-height: 1;
+  transition: background-color .12s, border-color .12s;
 }
 
-.editor .toolbar button:hover:not(:disabled),
+.editor .toolbar button:hover:not(:disabled) { background: #e2e8f0; }
 .editor .toolbar button:focus-visible,
-.editor .modes button:hover,
-.editor .modes button:focus-visible { border-color: #94a3b8; background: #e2e8f0; }
-.editor .toolbar button:disabled { cursor: not-allowed; opacity: .45; }
+.editor .toolbar select:focus-visible,
+.editor .addImage:focus-visible,
+.editor .aiButton:focus-visible,
+.editor .modes button:focus-visible { outline: 2px solid #4f46e5; outline-offset: 1px; }
+.editor .toolbar button:disabled,
+.editor .addImage:disabled,
+.editor .aiButton:disabled { cursor: not-allowed; opacity: .4; }
 
 .editor .toolbar select {
-  width: 124px;
-  padding: 0 6px;
+  width: 132px;
+  margin-right: 4px;
+  padding: 0 8px;
   border-color: #cbd5e1;
   background: #fff;
-  font-size: .78rem;
+  font-size: .8rem;
 }
 
-.divider { width: 1px; height: 22px; margin: 0 3px; background: #cbd5e1; }
-.modes { display: flex; align-items: end; gap: 2px; }
-.editor .modes button { padding: 0 9px; font-size: .76rem; }
-.activeMode { color: #1d4ed8 !important; background: #fff !important; border-color: #cbd5e1 !important; font-weight: 700; }
+.editor .addImage { gap: 6px; padding: 0 12px; border-color: #c7d2fe; color: #4338ca; background: #eef2ff; font-weight: 600; }
+.editor .addImage:hover:not(:disabled) { border-color: #818cf8; background: #e0e7ff; }
+
+.topActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.editor .aiButton { gap: 6px; padding: 0 14px; color: #fff; background: linear-gradient(135deg, #6d28d9, #4f46e5); font-weight: 700; box-shadow: 0 1px 3px rgb(79 70 229 / 40%); }
+.editor .aiButton:hover:not(:disabled) { background: linear-gradient(135deg, #5b21b6, #4338ca); }
+.editor .aiButton[aria-pressed="true"] { box-shadow: inset 0 2px 4px rgb(15 23 42 / 40%); }
+.divider { width: 1px; height: 20px; margin: 0 5px; background: #cbd5e1; }
+.modes { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: #e2e8f0; }
+.editor .modes button { height: 28px; padding: 0 14px; color: #475569; font-size: .78rem; font-weight: 600; }
+.activeMode { color: #1e293b !important; background: #fff !important; box-shadow: 0 1px 2px rgb(15 23 42 / 18%); }
 .toolbarActive { border-color: #4f46e5 !important; color: #4f46e5 !important; background: #eef2ff !important; }
 
 .colorWrap { position: relative; display: inline-flex; }
@@ -65,13 +86,12 @@
 .editor .tableBar button { box-sizing: border-box; width: auto; min-width: 0; height: auto; border: 1px solid #c7d2fe; border-radius: 4px; padding: 4px 8px; color: #3730a3; background: #fff; cursor: pointer; font: inherit; font-size: .74rem; }
 .editor .tableBar button:hover { background: #e0e7ff; }
 
-.editor .canvas,
-.editor .source {
+.editor .canvas {
   box-sizing: border-box;
   min-height: 300px;
   width: 100%;
   margin: 0;
-  padding: 16px;
+  padding: 28px 32px;
   border: 0;
   border-radius: 0;
   outline: 0;
@@ -81,8 +101,11 @@
   font-weight: 400;
   text-align: left;
 }
-
-.editor .canvas:focus, .editor .source:focus { box-shadow: inset 0 0 0 2px rgb(99 102 241 / 20%); }
+/* The first and last block add no space of their own on top of the padding. */
+.canvas > :first-child { margin-top: 0; }
+.canvas > :last-child { margin-bottom: 0; }
+@media (max-width: 600px) { .editor .canvas { padding: 18px 16px; } }
+.editor .canvas:focus { box-shadow: inset 0 0 0 2px rgb(99 102 241 / 20%); }
 .canvas p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: #94a3b8; pointer-events: none; }
 .canvas img { max-width: 100%; height: auto; }
 .canvas table { width: 100%; margin: 1em 0; border-collapse: collapse; table-layout: fixed; overflow: hidden; }
@@ -102,7 +125,6 @@
 .canvas mark { padding: 0 1px; color: inherit; background: #fef08a; }
 .canvas hr { margin: 1.5em 0; border: 0; border-top: 2px solid #e2e8f0; }
 
-.editor .source { display: block; resize: vertical; background: #0f172a; color: #e2e8f0; font-family: Consolas, monospace; font-size: .86rem; }
 .footer { padding: 7px 10px; border-top: 1px solid #e2e8f0; color: #64748b; text-align: right; font-size: .75rem; font-weight: 400; }
 
 .modalBackdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgb(15 23 42 / 45%); }
@@ -114,4 +136,6 @@
 .editor .checkbox input { width: auto; min-width: 0; }
 .modalActions { display: flex; justify-content: flex-end; gap: 8px; }
 .editor .modalActions button { width: auto; min-width: 0; height: auto; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; cursor: pointer; font: inherit; }
-.editor .modalActions button[type="submit"] { border-color: #4f46e5; color: #fff; background: #4f46e5; }
+.editor .modalActions button:last-child { border-color: #4f46e5; color: #fff; background: #4f46e5; }
+
+.editor .source { min-width: 0; margin: 0; padding: 8px 10px; border: 0; }

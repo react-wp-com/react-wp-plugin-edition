@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import styles from './AdminLayout.module.css';
 import './adminTheme.css';
 import { type UserRole, roleLabels } from '../lib/roles';
@@ -56,6 +56,22 @@ export default function AdminLayout({
   viewSiteTarget,
   onOpenPage,
 }: AdminLayoutProps) {
+  // The header stays on screen while scrolling and its height changes (long titles, narrow screens), so
+  // anything else that sticks, such as the text editor's toolbar, reads it from here to sit below it.
+  const contentRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const stuck = getComputedStyle(header).position === 'sticky';
+      contentRef.current?.style.setProperty('--rwp-admin-header-height', `${stuck ? header.offsetHeight : 0}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Finishes a jump from the search to a setting once its screen is drawn.
   useAdminReveal(`${activeSection}:${activeSubsection}`);
@@ -161,8 +177,8 @@ export default function AdminLayout({
           </div>
         </aside>
 
-        <div className={styles.content}>
-          <header className={styles.header}>
+        <div className={styles.content} ref={contentRef}>
+          <header className={styles.header} ref={headerRef}>
             <button
               type="button"
               className={styles.menuButton}

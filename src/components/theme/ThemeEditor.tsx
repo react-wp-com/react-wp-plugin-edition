@@ -19,6 +19,7 @@ import {
 import settingsStyles from '../SiteSettings.module.css';
 import styles from './ThemeEditor.module.css';
 import ColorPanel from './ColorPanel';
+import FontPanel from './FontPanel';
 
 /**
  * Appearance → Theme Editor. One draft covers every tab, so switching tabs keeps unsaved work and
@@ -79,11 +80,12 @@ const validateField = (definition: CodeFieldDefinition, value: string): CodeIssu
 const editorTabs: Array<{ id: EditorTab; label: string }> = [
   ...themeAreaIds.map((id) => ({ id, label: themeAreaLabels[id] })),
   { id: 'colors', label: 'Colors' },
+  { id: 'fonts', label: 'Fonts' },
   { id: 'css', label: 'Custom CSS & Code' },
 ];
 
 const tabLabel = (id: EditorTab) => editorTabs.find((item) => item.id === id)!.label;
-const isArea = (id: EditorTab): id is ThemeAreaId => id !== 'colors' && id !== 'css';
+const isArea = (id: EditorTab): id is ThemeAreaId => id !== 'colors' && id !== 'fonts' && id !== 'css';
 
 const isEditorTab = (value: string | null): value is EditorTab => editorTabs.some((tab) => tab.id === value);
 
@@ -316,6 +318,7 @@ export default function ThemeEditor() {
     const parts = tab === 'css'
       ? 'Custom CSS'
       : tab === 'colors' ? 'all colors'
+        : tab === 'fonts' ? 'the chosen and added fonts'
         : [`the ${themeAreaLabels[tab]} layout`, ...tabCodeFields[tab].map((field) => codeFields[field].label)].join(', ');
     if (!window.confirm(`Reset ${parts} to the theme default? You can undo this, and nothing changes on the site until you save.`)) return;
     dispatch({ type: 'resetTab', tab });
@@ -452,6 +455,7 @@ export default function ThemeEditor() {
         {tab === 'header' && <HeaderPreview theme={draft} />}
 
         {tab === 'colors' && <ColorPanel colors={draft.layout.colors} dispatch={dispatch} />}
+        {tab === 'fonts' && <FontPanel fonts={draft.layout.fonts} dispatch={dispatch} />}
 
         {area && mode === 'visual' && (
           <>
