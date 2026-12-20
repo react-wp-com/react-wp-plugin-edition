@@ -6,7 +6,8 @@
  */
 import { client } from './db';
 
-export interface Tag { id: string; name: string; slug: string; description: string }
+/** `noindex` is missing on a database that has not had the column added yet. */
+export interface Tag { id: string; name: string; slug: string; description: string; noindex?: boolean }
 export interface TagWithCount extends Tag { count: number }
 export interface TaggedProduct { id: string; name: string; slug: string }
 
@@ -18,7 +19,7 @@ export const tagSlug = (value: string) =>
   value.toLowerCase().trim().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{Letter}\p{Number}\s_-]/gu, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
 
 export async function listTags(): Promise<Tag[]> {
-  const { data, error } = await client.from('rwp_terms').select(COLUMNS).eq('taxonomy', 'post_tag').order('name').limit(2000);
+  const { data, error } = await client.from('rwp_terms').select('*').eq('taxonomy', 'post_tag').order('name').limit(2000);
   if (error) throw error;
   return (data || []) as Tag[];
 }

@@ -192,9 +192,9 @@ export const platformEntries = [
   ...group('backup', 'Import', [
     {
       id: 'backup.import', label: 'Import (restore a backup)',
-      summary: 'Restores a backup onto this site: the same site, or a fresh installation somewhere else.',
-      steps: ['Export a fresh backup of this site first if you may want its current content back.', 'Open Settings → Backup → Import and press “Choose backup file”.', 'Read the summary of what the file contains.', 'If it holds media files, decide whether to upload them to this site’s media account (set that up under Settings → Integrations first).', 'Press “Restore backup”, then “Reload admin” when it finishes.'],
-      tips: ['Everything on the site is replaced in a single step: if anything fails, nothing is changed.', 'Accounts are not replaced. People in the backup are matched to accounts here by email; content from people with no account is kept without an author, and your own role is never changed.', 'Credentials are never in a backup; enter them again afterwards.'],
+      summary: 'Brings a backup file into this site: adds its pages and posts to what is here, or replaces the content with the file’s.',
+      steps: ['Export a fresh backup of this site first if you may want its current content back.', 'Open Settings → Backup → Import and press “Choose backup file”.', 'Read the summary of what the file contains.', 'For a file with pages or posts, pick “Add to this site” or “Replace”.', 'Adding: for each item that already exists with different content, keep yours, replace it, or keep both, then press “Import into this site”.', 'Replacing: press “Restore backup”, then “Reload admin” when it finishes.'],
+      tips: ['Adding deletes nothing. Replacing removes what the file covers. Either happens in one step: if anything fails, nothing is changed.', 'Accounts are not replaced. People in the backup are matched to accounts here by email; content from people with no account is kept without an author, and your own role is never changed.', 'Credentials are never in a backup; enter them again afterwards.'],
       keywords: ['restore', 'upload backup', 'recover', 'migrate', 'move site', 'load backup', 'roll back'],
     },
   ]),

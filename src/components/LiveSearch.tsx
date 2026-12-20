@@ -59,13 +59,22 @@ export default function LiveSearch({ placeholder = 'Search posts…', buttonLabe
       const byTag = import('../lib/tags').then((lib) => lib.pageIdsMatchingTags(trimmed))
         .then(async (ids) => (ids.length ? ((await published().in('id', ids)).data || []) as Result[] : []))
         .catch(() => [] as Result[]);
-      void Promise.all([published().ilike('title', likePattern(trimmed)), byTag]).then(([{ data, error }, tagged]) => {
+      // Title matches are shown as soon as they arrive; tag matches are added underneath afterwards.
+      void published().ilike('title', likePattern(trimmed)).then(async ({ data, error }) => {
         if (!current) return;
         // A failed request is not "nothing found"; Go still opens the full results page.
         setFailed(Boolean(error));
         const titled = (data || []) as Result[];
-        setResults(error ? [] : [...titled, ...tagged.filter((row) => !titled.some((other) => other.id === row.id))].slice(0, limit));
-        setActive(-1);
+        if (error || titled.length) {
+          setResults(error ? [] : titled);
+          setActive(-1);
+        }
+        const tagged = error ? [] : await byTag;
+        if (!current) return;
+        if (!error) {
+          setResults([...titled, ...tagged.filter((row) => !titled.some((other) => other.id === row.id))].slice(0, limit));
+          if (!titled.length) setActive(-1);
+        }
         setLoading(false);
       });
     }, 250);
@@ -131,8 +140,8 @@ export default function LiveSearch({ placeholder = 'Search posts…', buttonLabe
       </div>
       {showList && (
         <ul id={listId} className="rwp-live-search-results" role="listbox" aria-label="Search results">
-          {loading && !results && <li className="rwp-live-search-note">Searching…</li>}
-          {results?.length === 0 && (
+          {loading && !results?.length && <li className="rwp-live-search-note rwp-live-search-busy">Searching…</li>}
+          {!loading && results?.length === 0 && (
             <li className="rwp-live-search-note">
               {failed ? 'Quick results are unavailable right now. Press Enter to search.' : `Nothing found for “${trimmed}”.`}
             </li>

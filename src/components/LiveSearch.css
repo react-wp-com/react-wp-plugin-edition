@@ -150,6 +150,27 @@
   font-size: .88rem;
 }
 
+.rwp-live-search-busy::before {
+  content: '';
+  display: inline-block;
+  width: .85em;
+  height: .85em;
+  margin-inline-end: 8px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  vertical-align: -.1em;
+  animation: rwp-live-search-spin .7s linear infinite;
+}
+
+@keyframes rwp-live-search-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rwp-live-search-busy::before { animation: none; }
+}
+
 .rwp-live-search-all {
   margin-top: 4px;
   border-top: 1px solid #f1f5f9;

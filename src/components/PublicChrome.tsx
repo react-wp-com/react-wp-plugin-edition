@@ -88,7 +88,8 @@ export default function PublicChrome({ children, layout = 'wide' }: { children: 
       }
       setState(chromeState);
     };
-    void load();
+    // A failed load still ends the wait, or the footer would stay hidden.
+    load().catch(() => { if (mounted) setState((current) => ({ ...current, ready: true })); });
     return () => { mounted = false; };
   }, []);
 
@@ -107,6 +108,7 @@ export default function PublicChrome({ children, layout = 'wide' }: { children: 
         onViewAdmin={() => { window.location.href = '/admin'; }}
         onLogout={() => void signOutAndRedirect(state.settings)}
       >
+        {!state.ready && <span data-rwp-loading hidden />}
         {children}
       </PublicLayout>
     </PublicChromeContext.Provider>

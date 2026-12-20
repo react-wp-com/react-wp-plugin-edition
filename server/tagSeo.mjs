@@ -13,7 +13,8 @@ export async function fetchTags(get, slug = '') {
   const named = (list) => list.filter((row) => typeof row?.name === 'string' && typeof row.slug === 'string');
   const only = slug ? `&slug=eq.${encodeURIComponent(slug)}` : '';
   const [terms, shopTags] = (await Promise.all([
-    rows(`rwp_terms?taxonomy=eq.post_tag&select=id,name,slug,description${only}&limit=2000`),
+    // `*`: naming `noindex` would fail on a database that does not have the column yet.
+    rows(`rwp_terms?taxonomy=eq.post_tag&select=*${only}&limit=2000`),
     rows(`shop_tags?select=id,name,slug,description${only}&limit=2000`),
   ])).map(named);
   if (!terms.length && !shopTags.length) return [];
@@ -35,6 +36,7 @@ export async function fetchTags(get, slug = '') {
     for (const tag of list) {
       const entry = tags.get(tag.slug) || { slug: tag.slug, name: tag.name, description: '', count: 0 };
       entry.description ||= String(tag.description || '').trim();
+      if (tag.noindex === true) entry.noindex = true;
       entry.count += linkRows.filter((link) => link[key] === tag.id && open.has(link[item])).length;
       tags.set(tag.slug, entry);
     }
@@ -44,8 +46,11 @@ export async function fetchTags(get, slug = '') {
   return [...tags.values()];
 }
 
+/** Listed for search engines: enough items, and not switched off under Pages & Posts → Tags. */
+export const isTagIndexed = (tag) => tag.count >= TAG_INDEX_MINIMUM && !tag.noindex;
+
 export const tagAsPage = (tag, options) => ({
   title: tag.name,
   meta_description: tag.description || `Everything tagged ${tag.name} on ${options.site_title || 'React-WP'}.`,
-  ...(tag.count < TAG_INDEX_MINIMUM ? { noindex: true, follow: true } : {}),
+  ...(isTagIndexed(tag) ? {} : { noindex: true, follow: true }),
 });

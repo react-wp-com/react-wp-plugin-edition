@@ -18,6 +18,7 @@ import { downloadBlob } from '../../lib/download';
 import { formatBytes } from '../../lib/uploads';
 import styles from '../SiteSettings.module.css';
 import SettingInfo, { SettingLabel } from './SettingInfo';
+import ContentMerge, { canMergeContent } from './ContentMerge';
 
 interface MediaStats {
   hosted: number;
@@ -43,6 +44,8 @@ export default function BackupPanel() {
   const [restoreProgress, setRestoreProgress] = useState('');
   const [restoreError, setRestoreError] = useState('');
   const [report, setReport] = useState<RestoreReport | null>(null);
+  const [mode, setMode] = useState<'merge' | 'replace'>('merge');
+  const [merging, setMerging] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -64,7 +67,7 @@ export default function BackupPanel() {
   const [areaDone, setAreaDone] = useState<{ fileName: string; size: number; rows: number; settings: number; mediaIncluded: number; failed: string[] } | null>(null);
   const [areaMedia, setAreaMedia] = useState(false);
 
-  const busy = exporting || restoring || Boolean(areaBusy);
+  const busy = exporting || restoring || merging || Boolean(areaBusy);
 
   const runArea = async (area: BackupArea | null) => {
     setAreaBusy(area?.id || 'all');
@@ -109,6 +112,7 @@ export default function BackupPanel() {
     setReport(null);
     setRestoreError('');
     setReupload(false);
+    setMode('merge');
     setRestoreProgress('Reading the backup file…');
     try {
       const backup = await readBackupFile(file);
@@ -143,6 +147,8 @@ export default function BackupPanel() {
   };
 
   const summary = loaded ? summarizeBackup(loaded.data) : null;
+  const mergeable = Boolean(loaded && canMergeContent(loaded.data));
+  const merge = mergeable && mode === 'merge';
   const canReupload = Boolean(readiness && readiness.missing.length === 0);
 
   return (
@@ -256,17 +262,17 @@ export default function BackupPanel() {
         <div>
           <h3 id="backup-import-heading" className={styles.cardTitle}>Import <SettingInfo id="backup.import" /></h3>
           <p className={styles.cardText}>
-            Restores a backup onto this site — the same site, or a fresh installation somewhere else. Everything on this
-            site is replaced by the backup's contents in a single step: if anything fails, nothing is changed. A plugin
-            data file (downloaded when a plugin's data was deleted) replaces only that plugin's tables and settings:
-            install and activate the plugin first.
+            Brings a backup file into this site — the same site, or a fresh installation somewhere else. A file with pages
+            or posts can be <strong>added</strong> to what is here, or <strong>replace</strong> it; you choose after picking
+            the file. Either way it happens in a single step: if anything fails, nothing is changed. Install and activate a
+            plugin before restoring its data.
           </p>
         </div>
 
         <div className={styles.warning}>
-          <strong>Accounts are not replaced.</strong> People in the backup are matched to accounts on this site by email,
-          and their roles and profiles are restored. Content from people with no account here is kept without an author.
-          Your own role is never changed. Export this site first if you might want its current content back.
+          <strong>Export this site first</strong> if you might want its current content back. Accounts are never replaced:
+          people in the file are matched to accounts here by email, and content from people with no account is kept without
+          an author. Replacing with a full backup also restores their roles and profiles (never your own role).
         </div>
 
         <input ref={fileInput} type="file" accept=".zip,.json,application/zip,application/json" hidden onChange={(event) => void chooseFile(event)} />
@@ -292,7 +298,21 @@ export default function BackupPanel() {
               </ul>
             </details>
 
-            {summary.mediaFiles > 0 && (
+            {mergeable && (
+              <fieldset disabled={busy}>
+                <legend>How should it be imported?</legend>
+                <label className={styles.checkboxRow}>
+                  <input type="radio" name="import-mode" checked={mode === 'merge'} onChange={() => setMode('merge')} />
+                  Add to this site: pages, posts, categories, tags, comments and menus. Nothing is deleted.
+                </label>
+                <label className={styles.checkboxRow}>
+                  <input type="radio" name="import-mode" checked={mode === 'replace'} onChange={() => setMode('replace')} />
+                  Replace: everything this file covers on this site is removed and the file’s data takes its place.
+                </label>
+              </fieldset>
+            )}
+
+            {!merge && summary.mediaFiles > 0 && (
               <>
                 <label className={styles.checkboxRow}>
                   <input type="checkbox" checked={reupload} disabled={busy || !canReupload}
@@ -311,6 +331,8 @@ export default function BackupPanel() {
             )}
           </div>
         )}
+
+        {merge && loaded && <ContentMerge loaded={loaded} disabled={busy} onBusy={setMerging} />}
 
         {report && (
           <div className={styles.success} role="status">
@@ -333,7 +355,7 @@ export default function BackupPanel() {
           <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => fileInput.current?.click()}>
             {loaded ? 'Choose another file' : 'Choose backup file'}
           </button>
-          {loaded && (
+          {loaded && !merge && (
             <button type="button" className={styles.dangerButton} disabled={busy} onClick={() => void runRestore()}>
               {restoring ? 'Restoring…' : 'Restore backup'}
             </button>

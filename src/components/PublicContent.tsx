@@ -192,7 +192,7 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
         className={styles.content}
         html={rwp.filters.apply('rwp_page_content', page.content, page)}
       />
-      <PageTags pageId={page.id} />
+      {page.is_post && <PageTags pageId={page.id} />}
       {/* Posts only: a Like bar under About or Contact would be noise. Pages can use [rwp_engagement]. */}
       {page.is_post && page.status === 'published' && (
         <EngagementBar targetType="page" targetId={page.id} authorId={page.author_id || null} placement="auto" />
@@ -217,6 +217,8 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
       toolbar={settings.admin_toolbar}
       showHeader={page?.show_header !== false}
       showFooter={page?.show_footer !== false}
+      // A page's tags sit on top of the footer; a post's stay under its text.
+      aboveFooter={page && !page.is_post ? <div className={styles.pageTags}><PageTags pageId={page.id} /></div> : null}
       editLink={page && canEdit ? (renderer?.editHref?.(page) || `/admin?section=content&edit=${page.id}`) : undefined}
       onViewAdmin={() => { window.location.href = '/admin'; }}
       onLogout={() => void signOutAndRedirect(settings)}
@@ -225,7 +227,7 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
         {page && page.status !== 'published' && (
           <p className={styles.muted} role="status">Preview of a {page.status} {page.is_post ? 'post' : 'page'}: visitors cannot see it until it is published.</p>
         )}
-        {loading && <p className={styles.muted}>Loading…</p>}
+        {loading && <p className={styles.muted} data-rwp-loading>Loading…</p>}
         {error && <div className={styles.error} role="alert"><p>{error}</p>{onReconfigure && <button type="button" onClick={onReconfigure}>Reconfigure Supabase</button>}</div>}
         {!loading && !error && !page && (
           <SiteTemplate types={['404']} fallback={<section className={styles.hero}><h1>Page not found</h1><p>This page does not exist or is not published.</p><a className={styles.heroLink} href="/">Return home</a></section>} />

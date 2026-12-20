@@ -331,6 +331,9 @@
   border-radius: 8px;
 }
 
+.pageTags { width: 100%; max-width: 1040px; margin: 0 auto; padding: 0 40px; box-sizing: border-box; }
+.pageTags .tags { margin: 0; padding-block: 16px; }
+@media (max-width: 640px) { .pageTags { padding: 0 20px; } }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; }
 .tags a { display: inline-block; padding: 4px 12px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.875rem; text-decoration: none; }
 

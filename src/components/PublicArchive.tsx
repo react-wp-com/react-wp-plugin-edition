@@ -151,7 +151,7 @@ function DefaultArchive({ archive }: { archive: RwpArchive }) {
         {archive.kind === 'search' && (
           <LiveSearch className="rwp-archive-search" buttonLabel="Search" />
         )}
-        {state.loading && <p className={styles.muted}>Loading…</p>}
+        {state.loading && <p className={styles.muted} data-rwp-loading>Loading…</p>}
         {state.error && <div className={styles.error} role="alert"><p>{state.error}</p></div>}
         {!state.loading && !state.error && !state.posts.length && !extra.products.length && <p className={styles.muted}>{extra.missing ? 'No tag has this address.' : 'Nothing found.'}</p>}
         {!state.loading && extra.products.length > 0 && pageNumber === 1 && (

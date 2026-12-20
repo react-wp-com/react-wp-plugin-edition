@@ -12,6 +12,7 @@ export default function TagsManager() {
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
+  const [indexed, setIndexed] = useState(true);
   const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -36,6 +37,7 @@ export default function TagsManager() {
     setSlug('');
     setDescription('');
     setSlugTouched(false);
+    setIndexed(true);
   };
 
   const edit = (tag: TagWithCount) => {
@@ -44,6 +46,7 @@ export default function TagsManager() {
     setSlug(tag.slug);
     setDescription(tag.description || '');
     setSlugTouched(true);
+    setIndexed(!tag.noindex);
     setFeedback('');
     setError('');
   };
@@ -68,9 +71,12 @@ export default function TagsManager() {
     void run(async () => {
       const payload = { taxonomy: 'post_tag', name: name.trim(), slug: rwp_sanitize_title(slug || name) || `tag-${crypto.randomUUID().slice(0, 8)}`, description: description.trim() };
       if (!payload.name || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(payload.slug)) throw new Error('A tag needs a name, and a slug of a–z, 0–9 and hyphens.');
+      // Sent only when the column is there or the box is unticked, so saving still works on a database without it.
+      const robots = !indexed || tags.some((tag) => tag.noindex !== undefined) ? { noindex: !indexed } : {};
       const result = editing
-        ? await client.from('rwp_terms').update(payload).eq('id', editing.id).select('id')
-        : await client.from('rwp_terms').insert(payload).select('id');
+        ? await client.from('rwp_terms').update({ ...payload, ...robots }).eq('id', editing.id).select('id')
+        : await client.from('rwp_terms').insert({ ...payload, ...robots }).select('id');
+      if (result.error?.message.includes('noindex')) throw new Error('The database has no noindex column for tags yet. Update the database (run supabase/schema.sql), then save again.');
       if (result.error) throw result.error.code === '23505' ? new Error('That tag slug is already in use.') : result.error;
       if (!(result.data as unknown[] | null)?.length) throw new Error('The database skipped the save. Managing tags needs the manage_categories capability.');
       return editing ? 'Tag updated.' : 'Tag created.';
@@ -105,7 +111,7 @@ export default function TagsManager() {
       <div className={styles.intro}>
         <div>
           <h2 id="tags-heading">Tags</h2>
-          <p>Label posts and pages. Each tag has its own page at /tag/slug; search engines index it once it lists 3 or more items.</p>
+          <p>Label posts and pages. Each tag has its own page at /tag/slug; search engines index it once it lists 3 or more items, unless you switch that off for the tag.</p>
         </div>
         <button type="button" className={styles.secondaryButton} onClick={reset}>＋ New tag</button>
       </div>
@@ -117,6 +123,7 @@ export default function TagsManager() {
           <label>Name<input value={name} required maxLength={200} onChange={(event) => { setName(event.target.value); if (!slugTouched) setSlug(rwp_sanitize_title(event.target.value)); }} /></label>
           <label>Slug<input value={slug} onChange={(event) => { setSlugTouched(true); setSlug(event.target.value); }} /><span>Lowercase letters, numbers, and hyphens; left empty, one is made. A product tag with the same slug is listed on the same tag page.</span></label>
           <label>Description<textarea value={description} rows={4} onChange={(event) => setDescription(event.target.value)} placeholder="Shown on the tag page and in search results" /></label>
+          <label className={styles.check}><input type="checkbox" checked={indexed} onChange={(event) => setIndexed(event.target.checked)} />Let search engines index this tag page</label>
           <div className={styles.actions}><button type="button" className={styles.cancelButton} onClick={reset}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? 'Saving…' : editing ? 'Update tag' : 'Add tag'}</button></div>
         </form>
         <div className={styles.tableCard}>
@@ -124,12 +131,13 @@ export default function TagsManager() {
             <div className={styles.tableScroller}>
               <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search tags…" aria-label="Search tags" />
               <table>
-                <thead><tr><th>Name</th><th>Slug</th><th>Posts &amp; pages</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Name</th><th>Slug</th><th>Posts &amp; pages</th><th>Search engines</th><th>Actions</th></tr></thead>
                 <tbody>{shown.map((tag) => (
                   <tr key={tag.id}>
                     <td><strong>{tag.name}</strong>{tag.description && <span>{tag.description}</span>}</td>
                     <td><a href={`/tag/${tag.slug}`} target="_blank" rel="noreferrer">{tag.slug}</a></td>
                     <td>{tag.count}</td>
+                    <td>{tag.noindex ? 'Hidden' : tag.count < 3 ? 'Under 3 items' : 'Indexed'}</td>
                     <td>
                       <button type="button" className={styles.linkButton} onClick={() => edit(tag)}>Edit</button>
                       <button type="button" className={styles.deleteButton} disabled={saving} onClick={() => remove(tag)}>Delete</button>

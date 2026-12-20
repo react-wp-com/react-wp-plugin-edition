@@ -310,6 +310,46 @@ export async function restoreBackup(loaded: LoadedBackup, reuploadMedia: boolean
   return { ...(result as Omit<RestoreReport, 'mediaUploaded'>), mediaUploaded: uploaded };
 }
 
+/** What to do with an item of the file that already exists here with different content. */
+export type ExistingChoice = 'skip' | 'replace' | 'copy';
+
+export interface MergeConflict {
+  key: string;
+  kind: 'page' | 'post' | 'category' | 'tag' | 'menu';
+  title: string;
+  slug: string;
+  action: ExistingChoice;
+  current_updated?: string;
+  file_updated?: string;
+}
+
+export interface MergeReport {
+  counts: Record<string, number>;
+  conflicts: MergeConflict[];
+  warnings: string[];
+}
+
+/** True when the file holds content that can be added to a site without replacing it. */
+export const canMergeContent = (data: BackupData) => (
+  ['pages', 'categories', 'rwp_terms', 'menus'].some((table) => (data.tables[table]?.length ?? 0) > 0)
+);
+
+const MERGE_TABLES = ['categories', 'rwp_terms', 'pages', 'rwp_term_relationships', 'comments', 'menus', 'rwp_meta', 'media'];
+
+/** "Add to this site": nothing is emptied. With `dryRun` nothing is written and the report says what would be. */
+export async function importContent(loaded: LoadedBackup, choices: { existing: ExistingChoice; items: Record<string, ExistingChoice> }, dryRun: boolean): Promise<MergeReport> {
+  const { format, version, users, tables } = loaded.data;
+  // Only the content tables are sent: a full backup's orders, settings and logs are not part of a merge.
+  const content = Object.fromEntries(MERGE_TABLES.filter((name) => tables[name]).map((name) => [name, tables[name]]));
+  const { data, error } = await client.rpc('rwp_import_content', {
+    p_backup: { format, version, users, tables: content },
+    p_options: choices,
+    p_dry_run: dryRun,
+  });
+  if (error) throw new Error(explainRpcError(error, 'restore'));
+  return data as MergeReport;
+}
+
 export const summarizeBackup = (data: BackupData) => {
   const counts = Object.entries(data.tables)
     .map(([table, rows]) => [table, Array.isArray(rows) ? rows.length : 0] as const)

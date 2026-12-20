@@ -8,6 +8,10 @@
   flex: 1 0 auto;
 }
 
+.body:has([data-rwp-loading]) ~ .bottom {
+  visibility: hidden;
+}
+
 .site {
   display: flex;
   flex-direction: column;

@@ -119,6 +119,7 @@ export const fetchRemoteCatalog = async (query = {}) => {
         perPage: numberOr(payload.per_page, perPage),
         categories,
         orderby,
+        popularTags: stringList(payload.popular_tags),
       };
     } catch {
       return { ok: false, reason: 'network_error', ...empty };

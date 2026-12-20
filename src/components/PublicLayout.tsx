@@ -35,6 +35,8 @@ interface PublicLayoutProps {
   /** A page's own "Show header & navigation" / "Show footer" switches. */
   showHeader?: boolean;
   showFooter?: boolean;
+  /** Drawn directly on top of the footer, at the bottom of the screen on a short page. */
+  aboveFooter?: ReactNode;
 }
 
 const defaultLinks: MenuLink[] = [
@@ -60,6 +62,7 @@ export default function PublicLayout({
   toolbar = 'everyone',
   showHeader = true,
   showFooter = true,
+  aboveFooter,
 }: PublicLayoutProps) {
   const [widgets, setWidgets] = useState<ThemeChrome['widgets']>(null);
   // The Theme Editor's header preview frame shows the site as a visitor sees it, with the header being edited.
@@ -117,7 +120,9 @@ export default function PublicLayout({
         <HookSlot name="after_header" args={{ layout }} />
         {children}
         </div>
-        <div>
+        {/* Hidden while the page is loading (data-rwp-loading), so the footer arrives last. */}
+        <div className={styles.bottom}>
+        {aboveFooter}
         <HookSlot name="before_footer" args={{ layout }} />
         {/* Above the footer, so the footer stays the last thing on the screen. */}
         {!adminEmail && <CookieFooterLink />}

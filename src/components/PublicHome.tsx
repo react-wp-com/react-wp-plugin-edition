@@ -244,7 +244,7 @@ export default function PublicHome({ onReconfigure }: { onReconfigure?: () => vo
                 {s.kicker && <p className={styles.kicker}>{String(s.kicker)}</p>}
                 {s.heading && <h2>{String(s.heading)}</h2>}
               </div>
-              {loading && <span className={styles.muted}>Loading…</span>}
+              {loading && <span className={styles.muted} data-rwp-loading>Loading…</span>}
             </div>
             {error && (
               <div className={styles.error} role="alert">

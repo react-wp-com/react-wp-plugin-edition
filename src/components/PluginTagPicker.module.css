@@ -1,0 +1,8 @@
+.picker { min-width: 0; margin: 0 0 14px; padding: 0; border: 0; }
+.picker legend { margin-bottom: 6px; padding: 0; font-weight: 600; font-size: 0.85rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+.chips li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px 3px 10px; border: 1px solid #c7d2fe; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 0.85rem; }
+.chips button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 2px; }
+.input { box-sizing: border-box; width: 100%; max-width: 320px; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; }
+.suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.8rem; color: #6b7280; }
+.suggestions button { padding: 2px 9px; border: 1px dashed #9ca3af; border-radius: 999px; background: none; color: #374151; cursor: pointer; font-size: 0.8rem; }

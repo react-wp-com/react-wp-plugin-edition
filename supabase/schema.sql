@@ -1740,6 +1740,10 @@ declare
   warnings jsonb := '[]'::jsonb;
   option_row jsonb;
   options_written integer := 0;
+  found_more text[];
+  blocking text[] := '{}';
+  kept jsonb := '{}'::jsonb;
+  lost bigint;
 begin
   if not public.user_has_cap('manage_options') then
     raise exception 'Only administrators can restore plugin data. It needs the manage_options capability, and your role does not have it.'
@@ -1790,12 +1794,51 @@ begin
     pending := array(select unnest(pending) except select unnest(ready));
   end loop;
 
+  -- Tables outside the file may point at tables in it (the page builder's revisions point at pages, which travel
+  -- in "Pages, posts & comments"). TRUNCATE refuses to empty a referenced table alone, so they, and whatever
+  -- points at them, are emptied together after their rows are set aside; the rows go back after the restore.
+  loop
+    found_more := array(
+      select distinct src.relname::text
+      from pg_constraint con
+      join pg_class src on src.oid = con.conrelid join pg_namespace sn on sn.oid = src.relnamespace
+      join pg_class ref_class on ref_class.oid = con.confrelid join pg_namespace rn on rn.oid = ref_class.relnamespace
+      where con.contype = 'f' and sn.nspname = 'public' and rn.nspname = 'public'
+        and ref_class.relname::text = any(ordered || blocking)
+        and not (src.relname::text = any(ordered || blocking))
+    );
+    exit when cardinality(found_more) = 0;
+    blocking := blocking || found_more;
+  end loop;
+
+  -- Same parent-first order for the set-aside tables.
+  pending := blocking;
+  blocking := '{}';
+  while cardinality(pending) > 0 loop
+    ready := array(
+      select t from unnest(pending) t
+      where not exists (
+        select 1 from pg_constraint con
+        join pg_class ref_class on ref_class.oid = con.confrelid
+        join pg_namespace ref_ns on ref_ns.oid = ref_class.relnamespace
+        where con.contype = 'f' and con.conrelid = format('public.%I', t)::regclass and con.confrelid <> con.conrelid
+          and ref_ns.nspname = 'public' and ref_class.relname = any(pending)
+      )
+    );
+    if cardinality(ready) = 0 then
+      raise exception 'These tables reference each other in a cycle, so no restore order exists: %', array_to_string(pending, ', ');
+    end if;
+    blocking := blocking || ready;
+    pending := array(select unnest(pending) except select unnest(ready));
+  end loop;
+
+  foreach table_name in array blocking loop
+    execute format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from public.%I t', table_name) into table_rows;
+    kept := kept || jsonb_build_object(table_name, table_rows);
+  end loop;
+
   if cardinality(ordered) > 0 then
-    begin
-      execute 'truncate table ' || (select string_agg(format('public.%I', t), ', ') from unnest(ordered) t) || ' restart identity';
-    exception when feature_not_supported or foreign_key_violation then
-      raise exception 'Another table points at this plugin''s data, so it cannot be replaced on its own: %', sqlerrm;
-    end;
+    execute 'truncate table ' || (select string_agg(format('public.%I', t), ', ') from unnest(ordered || blocking) t) || ' restart identity';
   end if;
 
   foreach table_name in array ordered loop
@@ -1855,6 +1898,55 @@ begin
     end loop;
   end loop;
 
+  -- The set-aside rows go back. A row whose parent is not in the restored data is treated as its foreign key
+  -- says a delete would: the reference is cleared (on delete set null), otherwise the row is dropped.
+  foreach table_name in array blocking loop
+    table_rows := kept -> table_name;
+    continue when jsonb_array_length(table_rows) = 0;
+    lost := jsonb_array_length(table_rows);
+    for fk in
+      select a.attname::text as col, con.confrelid::regclass::text as target, p.attname::text as target_col,
+        con.confdeltype = 'n' and not a.attnotnull as clears
+      from pg_constraint con
+      join pg_attribute a on a.attrelid = con.conrelid and a.attnum = con.conkey[1]
+      join pg_attribute p on p.attrelid = con.confrelid and p.attnum = con.confkey[1]
+      where con.contype = 'f' and con.conrelid = format('public.%I', table_name)::regclass
+        and con.confrelid <> con.conrelid and cardinality(con.conkey) = 1
+    loop
+      execute format(
+        'select coalesce(jsonb_agg(case when m.gone then r || jsonb_build_object(%1$L, null) else r end), ''[]''::jsonb) '
+        || 'from jsonb_array_elements($1) r cross join lateral (select r ->> %1$L is not null '
+        || 'and not exists (select 1 from %2$s x where x.%3$I::text = r ->> %1$L) as gone) m where $2 or not m.gone',
+        fk.col, fk.target, fk.target_col)
+      into table_rows using table_rows, fk.clears;
+    end loop;
+    lost := lost - jsonb_array_length(table_rows);
+    if lost > 0 then
+      warnings := warnings || jsonb_build_array(format(
+        '%s row(s) of %s on this site belonged to items that are not in the file, so they were removed.', lost, table_name));
+    end if;
+    continue when jsonb_array_length(table_rows) = 0;
+
+    select string_agg(format('%I', a.attname), ', ' order by a.attnum) into column_list
+    from pg_attribute a
+    where a.attrelid = format('public.%I', table_name)::regclass and a.attnum > 0 and not a.attisdropped and a.attgenerated = '';
+    execute format('alter table public.%I disable trigger user', table_name);
+    execute format(
+      'insert into public.%1$I (%2$s) overriding system value select %2$s from jsonb_populate_recordset(null::public.%1$I, $1)',
+      table_name, column_list)
+    using table_rows;
+    execute format('alter table public.%I enable trigger user', table_name);
+
+    for identity_col in
+      select a.attname::text as col, pg_get_serial_sequence(format('public.%I', table_name), a.attname) as seq
+      from pg_attribute a
+      where a.attrelid = format('public.%I', table_name)::regclass and a.attnum > 0 and not a.attisdropped
+        and pg_get_serial_sequence(format('public.%I', table_name), a.attname) is not null
+    loop
+      execute format('select setval(%L, coalesce((select max(%I) from public.%I), 0) + 1, false)', identity_col.seq, identity_col.col, table_name);
+    end loop;
+  end loop;
+
   -- The plugin's settings. `installed` and the site's own options are never in such a file, and are refused if they are.
   for option_row in select value from jsonb_array_elements(coalesce(p_backup -> 'options', '[]'::jsonb)) loop
     continue when coalesce(option_row ->> 'option_name', '') in ('', 'installed', 'site_title', 'admin_email', 'rwp_active_plugins');
@@ -1870,6 +1962,305 @@ $$;
 
 revoke execute on function public.rwp_restore_plugin_data(jsonb) from public, anon;
 grant execute on function public.rwp_restore_plugin_data(jsonb) to authenticated;
+
+-- Settings → Backup → Import → "Add to this site": merges the content of a backup file (a site backup or an area
+-- file) into what is here, the way a WordPress import does. Nothing is emptied. Pages and posts are matched by
+-- slug, categories by slug, tags and other terms by taxonomy and slug, menus by slug, media by address.
+-- New items are added with new ids. An item that exists and differs follows `p_options`:
+--   {"existing": "skip" | "replace" | "copy", "items": {"page:12": "replace", ...}}   (keys use the file's ids)
+-- "copy" adds the file's version under a free slug; only pages and posts can be copied, others are kept.
+-- With `p_dry_run` the whole import runs and is then rolled back, so the preview reports exactly what would happen.
+create or replace function public.rwp_import_content(p_backup jsonb, p_options jsonb default '{}'::jsonb, p_dry_run boolean default true)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  files jsonb := p_backup -> 'tables';
+  default_mode text := coalesce(p_options ->> 'existing', 'skip');
+  item_modes jsonb := coalesce(p_options -> 'items', '{}'::jsonb);
+  user_map jsonb;
+  item jsonb;
+  old_row jsonb;
+  new_row jsonb;
+  cols text;
+  mode text;
+  kind text;
+  free_slug text;
+  suffix integer;
+  page_map jsonb := '{}'::jsonb;      -- file page id -> this site's id
+  category_map jsonb := '{}'::jsonb;
+  term_map jsonb := '{}'::jsonb;
+  comment_map jsonb := '{}'::jsonb;
+  written_pages jsonb := '{}'::jsonb; -- file ids of pages added, replaced or copied
+  counts jsonb := '{}'::jsonb;
+  conflicts jsonb := '[]'::jsonb;
+  warnings jsonb := '[]'::jsonb;
+  new_id bigint;
+  new_uuid uuid;
+  builder text;
+  pair record;
+  table_name text;
+  report jsonb;
+begin
+  if not public.user_has_cap('manage_options') then
+    raise exception 'Only administrators can import a backup. It needs the manage_options capability, and your role does not have it.'
+      using errcode = '42501';
+  end if;
+  if coalesce(p_backup ->> 'format', '') not in ('react-wp-backup', 'react-wp-plugin-backup') then
+    raise exception 'This file is not a React-WP backup (its "format" field is missing or wrong).';
+  end if;
+  if coalesce((p_backup ->> 'version')::int, 0) <> 1 then
+    raise exception 'This backup uses format version %, but this site only understands version 1.', coalesce(p_backup ->> 'version', 'none');
+  end if;
+  if jsonb_typeof(files) is distinct from 'object' then
+    raise exception 'The file has no "tables" object, so there is nothing to import.';
+  end if;
+  if default_mode not in ('skip', 'replace', 'copy') then
+    raise exception 'Unknown choice "%" for existing items.', default_mode;
+  end if;
+
+  select coalesce(jsonb_object_agg(bu ->> 'id', u.id), '{}'::jsonb) into user_map
+  from jsonb_array_elements(coalesce(p_backup -> 'users', '[]'::jsonb)) bu
+  join auth.users u on lower(u.email) = lower(bu ->> 'email')
+  where bu ->> 'id' is not null;
+  -- An area file lists no accounts: an id that exists here is the same person (same site).
+  select user_map || coalesce(jsonb_object_agg(u.id::text, u.id), '{}'::jsonb) into user_map from public.profiles u;
+
+  begin
+    foreach table_name in array array['categories', 'rwp_terms', 'pages', 'rwp_term_relationships', 'comments', 'menus', 'rwp_meta', 'media'] loop
+      execute format('alter table public.%I disable trigger user', table_name);
+    end loop;
+
+    -- Categories.
+    for item in select value from jsonb_array_elements(coalesce(files -> 'categories', '[]'::jsonb)) loop
+      select to_jsonb(c) into old_row from public.categories c where c.slug = item ->> 'slug';
+      if old_row is null then
+        new_uuid := (item ->> 'id')::uuid;
+        if exists (select 1 from public.categories where id = new_uuid) then new_uuid := gen_random_uuid(); end if;
+        insert into public.categories (id, name, slug, description) values (new_uuid, item ->> 'name', item ->> 'slug', item ->> 'description');
+        category_map := category_map || jsonb_build_object(item ->> 'id', new_uuid);
+        counts := jsonb_set(counts, '{categories}', to_jsonb(coalesce((counts ->> 'categories')::int, 0) + 1));
+      else
+        category_map := category_map || jsonb_build_object(item ->> 'id', old_row ->> 'id');
+        if old_row ->> 'name' is distinct from item ->> 'name' or old_row ->> 'description' is distinct from item ->> 'description' then
+          mode := coalesce(item_modes ->> ('category:' || (item ->> 'id')), default_mode);
+          conflicts := conflicts || jsonb_build_array(jsonb_build_object('key', 'category:' || (item ->> 'id'), 'kind', 'category',
+            'title', item ->> 'name', 'slug', item ->> 'slug', 'action', case when mode = 'replace' then 'replace' else 'skip' end));
+          if mode = 'replace' then
+            update public.categories set name = item ->> 'name', description = item ->> 'description' where id = (old_row ->> 'id')::uuid;
+          end if;
+        end if;
+      end if;
+    end loop;
+
+    -- Tags and other terms. Parents are linked once every term exists.
+    for item in select value from jsonb_array_elements(coalesce(files -> 'rwp_terms', '[]'::jsonb)) loop
+      select to_jsonb(t) into old_row from public.rwp_terms t where t.taxonomy = item ->> 'taxonomy' and t.slug = item ->> 'slug';
+      if old_row is null then
+        new_uuid := (item ->> 'id')::uuid;
+        if exists (select 1 from public.rwp_terms where id = new_uuid) then new_uuid := gen_random_uuid(); end if;
+        insert into public.rwp_terms (id, taxonomy, name, slug, description, noindex)
+        values (new_uuid, item ->> 'taxonomy', item ->> 'name', item ->> 'slug', coalesce(item ->> 'description', ''), coalesce((item ->> 'noindex')::boolean, false));
+        term_map := term_map || jsonb_build_object(item ->> 'id', new_uuid);
+        counts := jsonb_set(counts, '{terms}', to_jsonb(coalesce((counts ->> 'terms')::int, 0) + 1));
+      else
+        term_map := term_map || jsonb_build_object(item ->> 'id', old_row ->> 'id');
+        if old_row ->> 'name' is distinct from item ->> 'name' or old_row ->> 'description' is distinct from coalesce(item ->> 'description', '') then
+          mode := coalesce(item_modes ->> ('term:' || (item ->> 'id')), default_mode);
+          conflicts := conflicts || jsonb_build_array(jsonb_build_object('key', 'term:' || (item ->> 'id'), 'kind', 'tag',
+            'title', item ->> 'name', 'slug', item ->> 'slug', 'action', case when mode = 'replace' then 'replace' else 'skip' end));
+          if mode = 'replace' then
+            update public.rwp_terms set name = item ->> 'name', description = coalesce(item ->> 'description', '') where id = (old_row ->> 'id')::uuid;
+          end if;
+        end if;
+      end if;
+    end loop;
+    for item in select value from jsonb_array_elements(coalesce(files -> 'rwp_terms', '[]'::jsonb)) loop
+      update public.rwp_terms set parent = (term_map ->> (item ->> 'parent'))::uuid
+      where id = (term_map ->> (item ->> 'id'))::uuid and parent is null and term_map ? (item ->> 'parent');
+    end loop;
+
+    -- Pages and posts.
+    for item in select value from jsonb_array_elements(coalesce(files -> 'pages', '[]'::jsonb)) loop
+      kind := case when coalesce((item ->> 'is_post')::boolean, false) then 'post' else 'page' end;
+      new_row := item - 'id' - 'views_count' - 'likes_count';
+      if new_row ? 'author_id' then new_row := jsonb_set(new_row, '{author_id}', coalesce(user_map -> (item ->> 'author_id'), 'null'::jsonb)); end if;
+      if category_map ? (item ->> 'category_id') then new_row := jsonb_set(new_row, '{category_id}', category_map -> (item ->> 'category_id'));
+      elsif not exists (select 1 from public.categories c where c.id::text = item ->> 'category_id') then new_row := new_row - 'category_id'; end if;
+      if category_map ? (item ->> 'featured_category_id') then new_row := jsonb_set(new_row, '{featured_category_id}', category_map -> (item ->> 'featured_category_id'));
+      elsif not exists (select 1 from public.categories c where c.id::text = item ->> 'featured_category_id') then new_row := new_row - 'featured_category_id'; end if;
+      -- A layout may name categories and tags by id.
+      if jsonb_typeof(new_row -> 'builder_data') in ('object', 'array') then
+        builder := (new_row -> 'builder_data')::text;
+        for pair in select key, value from jsonb_each_text(category_map || term_map) where key <> value loop
+          builder := replace(builder, pair.key, pair.value);
+        end loop;
+        new_row := jsonb_set(new_row, '{builder_data}', builder::jsonb);
+      end if;
+
+      select to_jsonb(p) into old_row from public.pages p where p.slug = item ->> 'slug';
+      mode := 'add';
+      if old_row is not null then
+        -- The same means every field the file carries (SEO and category included), its tags and its custom fields.
+        if not exists (
+            select 1 from jsonb_each(new_row) f
+            where f.key not in ('slug', 'author_id', 'created_at', 'updated_at', 'translation_group_id')
+              and old_row ? f.key and old_row -> f.key is distinct from f.value)
+          and not exists (
+            select 1 from jsonb_array_elements(coalesce(files -> 'rwp_term_relationships', '[]'::jsonb)) r
+            where r ->> 'object_id' = item ->> 'id' and term_map ? (r ->> 'term_id')
+              and not exists (select 1 from public.rwp_term_relationships x
+                where x.object_id = (old_row ->> 'id')::bigint and x.term_id = (term_map ->> (r ->> 'term_id'))::uuid))
+          and not (files ? 'rwp_term_relationships' and exists (
+            select 1 from public.rwp_term_relationships x
+            where x.object_id = (old_row ->> 'id')::bigint
+              and not exists (select 1 from jsonb_array_elements(files -> 'rwp_term_relationships') r
+                where r ->> 'object_id' = item ->> 'id' and term_map ->> (r ->> 'term_id') = x.term_id::text)))
+          and not exists (
+            select 1 from jsonb_array_elements(coalesce(files -> 'rwp_meta', '[]'::jsonb)) f
+            where f ->> 'object_type' = 'post' and f ->> 'object_id' = item ->> 'id'
+              and not exists (select 1 from public.rwp_meta m
+                where m.object_type = 'post' and m.object_id = old_row ->> 'id' and m.meta_key = f ->> 'meta_key'
+                  and m.meta_value is not distinct from f -> 'meta_value'))
+        then
+          page_map := page_map || jsonb_build_object(item ->> 'id', old_row -> 'id');
+          counts := jsonb_set(counts, '{unchanged}', to_jsonb(coalesce((counts ->> 'unchanged')::int, 0) + 1));
+          continue;
+        end if;
+        mode := coalesce(item_modes ->> ('page:' || (item ->> 'id')), default_mode);
+        if mode not in ('replace', 'copy') then mode := 'skip'; end if;
+        conflicts := conflicts || jsonb_build_array(jsonb_build_object('key', 'page:' || (item ->> 'id'), 'kind', kind,
+          'title', item ->> 'title', 'slug', item ->> 'slug', 'action', mode,
+          'current_updated', old_row ->> 'updated_at', 'file_updated', item ->> 'updated_at'));
+      end if;
+
+      if mode = 'skip' then
+        page_map := page_map || jsonb_build_object(item ->> 'id', old_row -> 'id');
+        counts := jsonb_set(counts, '{kept}', to_jsonb(coalesce((counts ->> 'kept')::int, 0) + 1));
+        continue;
+      end if;
+
+      if mode = 'copy' then
+        suffix := 2;
+        loop
+          free_slug := (item ->> 'slug') || '-' || suffix;
+          exit when not exists (select 1 from public.pages where slug = free_slug);
+          suffix := suffix + 1;
+        end loop;
+        new_row := new_row || jsonb_build_object('slug', free_slug, 'translation_group_id', null);
+      end if;
+
+      -- One template of each type, and one page per language in a translation group.
+      if exists (select 1 from public.pages p where p.template_type = new_row ->> 'template_type' and (mode <> 'replace' or p.id <> (old_row ->> 'id')::bigint)) then
+        new_row := new_row || '{"template_type": null, "is_site_template": false}'::jsonb;
+        warnings := warnings || jsonb_build_array(format('"%s" came in as an ordinary page: this site already has a template of its type.', item ->> 'title'));
+      end if;
+      if exists (select 1 from public.pages p where p.translation_group_id::text = new_row ->> 'translation_group_id'
+          and p.locale = new_row ->> 'locale' and (mode <> 'replace' or p.id <> (old_row ->> 'id')::bigint)) then
+        new_row := new_row || '{"translation_group_id": null}'::jsonb;
+      end if;
+
+      select string_agg(format('%I', a.attname), ', ' order by a.attnum) into cols
+      from pg_attribute a
+      where a.attrelid = 'public.pages'::regclass and a.attnum > 0 and not a.attisdropped and a.attgenerated = '' and new_row ? a.attname;
+
+      if mode = 'replace' then
+        new_id := (old_row ->> 'id')::bigint;
+        if new_row ->> 'author_id' is null then new_row := new_row - 'author_id'; cols := replace(cols, 'author_id, ', ''); end if;
+        execute format('update public.pages set (%1$s) = (select %1$s from jsonb_populate_record(null::public.pages, $1)) where id = $2', cols)
+        using old_row || new_row, new_id;
+        counts := jsonb_set(counts, '{replaced}', to_jsonb(coalesce((counts ->> 'replaced')::int, 0) + 1));
+      else
+        execute format('insert into public.pages (%1$s) select %1$s from jsonb_populate_record(null::public.pages, $1) returning id', cols)
+        into new_id using new_row;
+        kind := case when mode = 'copy' then 'copied' else kind || 's_added' end;
+        counts := jsonb_set(counts, array[kind], to_jsonb(coalesce((counts ->> kind)::int, 0) + 1));
+      end if;
+      page_map := page_map || jsonb_build_object(item ->> 'id', new_id);
+      written_pages := written_pages || jsonb_build_object(item ->> 'id', new_id);
+    end loop;
+
+    -- Tags of the pages that were written; a replaced page takes the file's tags.
+    if files ? 'rwp_term_relationships' then
+      delete from public.rwp_term_relationships r where r.object_id in (select value::bigint from jsonb_each_text(written_pages));
+      insert into public.rwp_term_relationships (object_id, term_id, term_order)
+      select (written_pages ->> (r ->> 'object_id'))::bigint, (term_map ->> (r ->> 'term_id'))::uuid, coalesce((r ->> 'term_order')::int, 0)
+      from jsonb_array_elements(files -> 'rwp_term_relationships') r
+      where written_pages ? (r ->> 'object_id') and term_map ? (r ->> 'term_id')
+      on conflict do nothing;
+    end if;
+
+    -- Comments not here yet (same page, text and time means the same comment). Oldest first, so parents come first.
+    for item in select value from jsonb_array_elements(coalesce(files -> 'comments', '[]'::jsonb)) order by (value ->> 'id')::bigint loop
+      continue when not page_map ? (item ->> 'page_id');
+      select c.id into new_id from public.comments c
+      where c.page_id = (page_map ->> (item ->> 'page_id'))::bigint and c.content = item ->> 'content' and c.created_at = (item ->> 'created_at')::timestamptz;
+      if new_id is null then
+        insert into public.comments (page_id, parent_id, author_id, author_name, author_email, content, status, created_at)
+        values ((page_map ->> (item ->> 'page_id'))::bigint, (comment_map ->> (item ->> 'parent_id'))::bigint,
+          (user_map ->> (item ->> 'author_id'))::uuid, item ->> 'author_name', item ->> 'author_email', item ->> 'content',
+          item ->> 'status', (item ->> 'created_at')::timestamptz)
+        returning id into new_id;
+        counts := jsonb_set(counts, '{comments}', to_jsonb(coalesce((counts ->> 'comments')::int, 0) + 1));
+      end if;
+      comment_map := comment_map || jsonb_build_object(item ->> 'id', new_id);
+    end loop;
+
+    -- Menus. A new one does not take a location another menu already fills.
+    for item in select value from jsonb_array_elements(coalesce(files -> 'menus', '[]'::jsonb)) loop
+      select to_jsonb(m) into old_row from public.menus m where m.slug = item ->> 'slug';
+      if old_row is null then
+        insert into public.menus (name, slug, location, items)
+        values (item ->> 'name', item ->> 'slug',
+          case when exists (select 1 from public.menus where location = item ->> 'location') then 'none' else item ->> 'location' end,
+          coalesce(item -> 'items', '[]'::jsonb));
+        counts := jsonb_set(counts, '{menus}', to_jsonb(coalesce((counts ->> 'menus')::int, 0) + 1));
+      elsif old_row -> 'items' is distinct from item -> 'items' or old_row ->> 'name' is distinct from item ->> 'name' then
+        mode := coalesce(item_modes ->> ('menu:' || (item ->> 'id')), default_mode);
+        conflicts := conflicts || jsonb_build_array(jsonb_build_object('key', 'menu:' || (item ->> 'id'), 'kind', 'menu',
+          'title', item ->> 'name', 'slug', item ->> 'slug', 'action', case when mode = 'replace' then 'replace' else 'skip' end));
+        if mode = 'replace' then
+          update public.menus set name = item ->> 'name', items = coalesce(item -> 'items', '[]'::jsonb), updated_at = now()
+          where id = (old_row ->> 'id')::bigint;
+        end if;
+      end if;
+    end loop;
+
+    -- Custom fields of the pages that were written.
+    delete from public.rwp_meta m using jsonb_array_elements(coalesce(files -> 'rwp_meta', '[]'::jsonb)) f
+    where m.object_type = 'post' and f ->> 'object_type' = 'post' and m.object_id = written_pages ->> (f ->> 'object_id') and m.meta_key = f ->> 'meta_key';
+    insert into public.rwp_meta (object_type, object_id, meta_key, meta_value)
+    select 'post', written_pages ->> (f ->> 'object_id'), f ->> 'meta_key', f -> 'meta_value'
+    from jsonb_array_elements(coalesce(files -> 'rwp_meta', '[]'::jsonb)) f
+    where f ->> 'object_type' = 'post' and written_pages ? (f ->> 'object_id');
+
+    -- The media library list (a full site backup): addresses not listed here yet.
+    for item in select value from jsonb_array_elements(coalesce(files -> 'media', '[]'::jsonb)) loop
+      continue when exists (select 1 from public.media where url = item ->> 'url');
+      new_row := item || jsonb_build_object('uploaded_by', user_map -> (item ->> 'uploaded_by'));
+      if exists (select 1 from public.media where id::text = item ->> 'id') then new_row := new_row || jsonb_build_object('id', gen_random_uuid()); end if;
+      select string_agg(format('%I', a.attname), ', ' order by a.attnum) into cols
+      from pg_attribute a
+      where a.attrelid = 'public.media'::regclass and a.attnum > 0 and not a.attisdropped and a.attgenerated = '' and new_row ? a.attname;
+      execute format('insert into public.media (%1$s) select %1$s from jsonb_populate_record(null::public.media, $1)', cols) using new_row;
+      counts := jsonb_set(counts, '{media}', to_jsonb(coalesce((counts ->> 'media')::int, 0) + 1));
+    end loop;
+
+    foreach table_name in array array['categories', 'rwp_terms', 'pages', 'rwp_term_relationships', 'comments', 'menus', 'rwp_meta', 'media'] loop
+      execute format('alter table public.%I enable trigger user', table_name);
+    end loop;
+
+    report := jsonb_build_object('counts', counts, 'conflicts', conflicts, 'warnings', warnings);
+    -- Undoes everything written above; the report, a variable, survives.
+    if p_dry_run then raise exception using errcode = 'RWPDR', message = 'preview'; end if;
+  exception when sqlstate 'RWPDR' then
+    null;
+  end;
+
+  return report;
+end;
+$$;
+
+revoke execute on function public.rwp_import_content(jsonb, jsonb, boolean) from public, anon;
+grant execute on function public.rwp_import_content(jsonb, jsonb, boolean) to authenticated;
 
 -- Optional profile details (Admin Ã¢â€ â€™ Profile Ã¢â€ â€™ More about you) --------------------------------------
 --
@@ -3714,6 +4105,8 @@ create table if not exists public.rwp_terms (
 );
 
 create index if not exists rwp_terms_taxonomy_idx on public.rwp_terms (taxonomy, name);
+-- Pages & Posts → Tags: a tag page can be kept out of search engines.
+alter table public.rwp_terms add column if not exists noindex boolean not null default false;
 
 create table if not exists public.rwp_term_relationships (
   object_id bigint not null references public.pages(id) on delete cascade,
