@@ -2,6 +2,7 @@ import {
   Component, createContext, useContext, useEffect, useId, useRef, useState,
   type CSSProperties, type ErrorInfo, type ReactNode,
 } from 'react';
+import { KeyRound, Lock, LogIn, LogOut, Pencil, Search, Sparkles, Star, User, UserCircle, UserPlus, X, type LucideIcon } from 'lucide-react';
 import LiveSearch from '../LiveSearch';
 import layoutStyles from '../PublicLayout.module.css';
 import homeStyles from '../PublicHome.module.css';
@@ -20,8 +21,9 @@ import {
   isThemePreview, isThemePreviewEmbed, rowZones, socialNetworks, themeStylesheet, useTheme,
   type HeaderOptions, type RowZone, type ThemeAreaId, type ThemeBlock, type ThemeSettings,
 } from '../../lib/theme';
-import type { Widget, WidgetType } from '../../lib/widgets';
+import type { Widget, WidgetAreas, WidgetType } from '../../lib/widgets';
 import './theme.css';
+import './header.css';
 
 /**
  * Renders the Theme Editor's layout on the public site.
@@ -45,7 +47,7 @@ export interface ThemeChrome {
   showAuthLinks: boolean;
   canRegister: boolean;
   /** Widget areas from Menus → Sidebar & Widgets; null while loading. */
-  widgets: { sidebar: Widget[]; footer: Widget[] } | null;
+  widgets: WidgetAreas | null;
 }
 
 const ThemeChromeContext = createContext<ThemeChrome>({
@@ -250,6 +252,11 @@ function useCompactHeader(collapseAt: HeaderOptions['collapse_at'], forced?: boo
   return forced ?? compact;
 }
 
+const actionIcons: Record<string, LucideIcon> = {
+  user: User, 'user-circle': UserCircle, 'user-plus': UserPlus, 'log-in': LogIn, key: KeyRound, lock: Lock,
+  pencil: Pencil, sparkles: Sparkles, star: Star,
+};
+
 /** The language switcher, plugin buttons, Register and Log in / account, wherever the header puts them. */
 function ActionItems({ block, className }: { block: ThemeBlock; className: string }) {
   const [, refresh] = useState(0);
@@ -264,12 +271,27 @@ function ActionItems({ block, className }: { block: ThemeBlock; className: strin
   // LanguageSwitcher itself renders nothing for a one-language site or when the setting is off.
   const languages = block.settings.show_language_switcher !== false;
   if (!items.length && !register && !login && !languages) return null;
+  const display = text(block.settings.button_display) || 'both';
+  const style = text(block.settings.button_style) || 'filled';
+  const icon = (name: string) => {
+    // "Icon only" with no icon chosen still needs something to press.
+    const Icon = display === 'text' ? undefined : actionIcons[name] || (display === 'icon' ? User : undefined);
+    return Icon ? <Icon size={17} aria-hidden="true" /> : null;
+  };
+  const registerIcon = icon(text(block.settings.register_icon));
   return (
-    <span className={className}>
+    <span className={`${className} rwpt-actions rwpt-actions-${style}${display === 'icon' ? ' rwpt-actions-icon' : ''}`}>
       {languages && <LanguageSwitcher />}
       {items.map(({ id, component: Item }) => <ThemeErrorBoundary key={id} label={`Header item ${id}`}><Item /></ThemeErrorBoundary>)}
-      {register && <a href="/register">Register</a>}
-      {login && <LoginButton variant="button" />}
+      {register && (
+        <a className="rwpt-action rwpt-action-register" href="/register" title={display === 'icon' ? 'Register' : undefined}>
+          {registerIcon}<span className="rwpt-action-label">Register</span>
+        </a>
+      )}
+      {login && (
+        <LoginButton variant="button" className="rwpt-action rwpt-action-login" loginIcon={icon(text(block.settings.login_icon))}
+          logoutIcon={display === 'text' ? null : <LogOut size={17} aria-hidden="true" />} />
+      )}
     </span>
   );
 }
@@ -411,13 +433,53 @@ function HeaderActions({ block }: { block: ThemeBlock }) {
   return <ActionItems block={block} className={`${layoutStyles.authLinks} rwp-header-actions`} />;
 }
 
+/** The header's compact search: a magnifier that opens the box in a panel under the header. */
+function SearchToggle({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!open) return undefined;
+    root.current?.querySelector('input')?.focus();
+    const onPointer = (event: Event) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const Icon = open ? X : Search;
+  return (
+    <div ref={root} className="rwpt-search-toggle">
+      <button ref={button} type="button" className="rwpt-search-button" aria-label={open ? 'Close search' : 'Search'}
+        aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+        <Icon size={19} aria-hidden="true" />
+      </button>
+      {open && <div id={panelId} className="rwpt-search-panel">{children}</div>}
+    </div>
+  );
+}
+
 function SearchBar({ block }: { block: ThemeBlock }) {
+  const inHeader = Boolean(useContext(HeaderLayoutContext));
   // Blocks saved before the button existed have no button_text, and get the button too.
   const button = typeof block.settings.button_text === 'string' ? block.settings.button_text : 'Go';
-  return (
+  const search = (
     <LiveSearch className="rwpt-search" inputId={`search-${block.id}`} buttonLabel={button}
       placeholder={text(block.settings.placeholder) || 'Search posts…'} />
   );
+  return inHeader && block.settings.header_display !== 'box' ? <SearchToggle>{search}</SearchToggle> : search;
 }
 
 function SocialLinks({ block }: { block: ThemeBlock }) {

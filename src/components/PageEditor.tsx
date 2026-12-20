@@ -14,6 +14,10 @@ import { filterPostData, firePostSaved, firePrePostUpdate, type PostRow } from '
 import ClassicEditor from './ClassicEditor';
 import MediaManager from './MediaManager';
 import SeoPanel, { type SeoPanelProps } from './SeoPanel';
+import TagsInput from './TagsInput';
+import { tagSlug, tagsOfPage } from '../lib/tags';
+import { rwp_set_post_tags } from '../lib/rwp-api/terms';
+import { RWP_Error } from '../lib/rwp-api/errors';
 import styles from './PostEditor.module.css';
 
 interface PageEditorProps {
@@ -90,6 +94,14 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
   const [picking, setPicking] = useState(false);
   const [notice, setNotice] = useState('');
   const { settings: appSettings } = useAppSettings();
+  // Tags live in their own table, so they are loaded and saved beside the form. null: unchanged.
+  const [savedTags, setSavedTags] = useState<string[]>([]);
+  const [editedTags, setEditedTags] = useState<string[] | null>(null);
+  const pageId = page?.id;
+  useEffect(() => {
+    if (pageId === undefined) return;
+    void tagsOfPage(pageId).then((tags) => setSavedTags(tags.map((tag) => tag.name))).catch(() => {});
+  }, [pageId]);
 
   useEffect(() => {
     loadSettings().then((settings) => {
@@ -194,9 +206,21 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
       if (page && !((result.data as unknown[] | null)?.length)) {
         throw new Error('Nothing was saved: the database skipped this row. Editing content written by someone else needs the edit_others_posts capability.');
       }
+      const newId = page?.id ?? (result.data as Array<{ id: number }> | null)?.[0]?.id;
+      let tagPaths: string[] = [];
+      if (editedTags && newId !== undefined) {
+        const tagged = await rwp_set_post_tags(newId, editedTags);
+        // The content is saved by now, so a refused tag is reported without undoing or repeating the save.
+        if (tagged instanceof RWP_Error) window.alert(`The content was saved, but its tags were not: ${tagged.get_error_message()}`);
+        else {
+          tagPaths = [...new Set([...savedTags, ...editedTags])].map((name) => `/tag/${tagSlug(name)}`);
+          setSavedTags(editedTags);
+          setEditedTags(null);
+        }
+      }
       // The cached HTML for this page (and for the home page, which may list it) is now wrong.
       // Quiet on purpose: a stale cache entry that expires on its own is not a failed save.
-      await purgePageCacheQuietly(['/', `/${slug}`, ...(page && page.slug !== slug ? [`/${page.slug}`] : [])]);
+      await purgePageCacheQuietly(['/', `/${slug}`, ...tagPaths, ...(page && page.slug !== slug ? [`/${page.slug}`] : [])]);
       const savedId = page?.id ?? (result.data as Array<{ id: number }> | null)?.[0]?.id;
       if (savedId !== undefined) {
         firePostSaved({
@@ -274,6 +298,10 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
           <fieldset className={styles.checkGroup}>
             <legend>Content type</legend>
             <label className={styles.checkRow}><input type="checkbox" checked={form.is_post} onChange={(e) => field('is_post', e.target.checked)} /> Treat as blog post</label>
+          </fieldset>
+          <fieldset className={styles.checkGroup}>
+            <legend>Tags</legend>
+            <TagsInput value={editedTags ?? savedTags} onChange={setEditedTags} />
           </fieldset>
           <label>Category<select value={form.category_id} onChange={(e) => { field('category_id', e.target.value); if (e.target.value) field('is_post', true); }}><option value="">No category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
           {!form.is_post && <details open><summary>Embed post feed on this page</summary><label>Featured category<select value={form.featured_category_id} onChange={(e) => field('featured_category_id', e.target.value)}><option value="">All categories</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label>Posts limit<input type="number" min="1" value={form.posts_limit} onChange={(e) => field('posts_limit', Number(e.target.value))} /></label><label>Layout<select value={form.display_layout} onChange={(e) => field('display_layout', e.target.value)}><option value="grid">Grid</option><option value="list">List</option></select></label></details>}

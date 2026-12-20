@@ -330,3 +330,39 @@
   height: auto;
   border-radius: 8px;
 }
+
+.tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; }
+.tags a { display: inline-block; padding: 4px 12px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.875rem; text-decoration: none; }
+
+.tagCloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.widgetFigure {
+  margin: 0;
+}
+
+.widgetImage {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.widgetAvatar {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.widget a.widgetButton {
+  display: inline-block;
+  padding: 10px 16px;
+  border: 1px solid var(--rwpc-primary, #2271b1);
+  border-radius: 5px;
+  font-weight: 700;
+}

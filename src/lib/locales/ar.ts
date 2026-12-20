@@ -31,6 +31,8 @@ const ar: TranslationDictionary = {
 
   'archive.searchResults': 'نتائج البحث عن «{term}»',
   'archive.category': 'التصنيف: {name}',
+  'archive.tag': 'الوسم: {name}',
+  'archive.tagMissing': 'الوسم غير موجود',
   'archive.author': 'مقالات {name}',
   'archive.nothingFound': 'لم يُعثر على شيء.',
   'archive.previous': 'السابق',
@@ -38,6 +40,10 @@ const ar: TranslationDictionary = {
   'archive.thisAuthor': 'هذا الكاتب',
 
   'widgets.noCategories': 'لا توجد تصنيفات بعد.',
+  'widgets.noPages': 'لا توجد صفحات بعد.',
+  'widgets.noTags': 'لا توجد وسوم بعد.',
+  'widgets.noComments': 'لا توجد تعليقات بعد.',
+  'widgets.readMore': 'اقرأ المزيد',
 
   'comments.title': 'التعليقات',
   'comments.count': '{count} تعليقات',

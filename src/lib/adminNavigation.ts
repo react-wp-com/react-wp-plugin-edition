@@ -33,6 +33,7 @@ const coreNavigation: AdminNavItem[] = [
       { id: 'new-post', label: 'Add post', icon: '✏️' },
       { id: 'new-page', label: 'Add page', icon: '➕', capability: 'edit_pages' },
       { id: 'categories', label: 'Categories', icon: '🏷️', capability: 'manage_options' },
+      { id: 'tags', label: 'Tags', icon: '🔖', capability: 'manage_categories' },
     ],
   },
   {

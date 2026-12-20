@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { client } from '../lib/db';
 import type { Category } from '../lib/types';
 import type { Widget } from '../lib/widgets';
@@ -12,6 +12,9 @@ import { translateTerm } from '../lib/translations';
 import { useTranslation } from '../context/I18nContext';
 
 type MenuItemRow = DynamicMenuLink;
+
+// The other widget types load only where one is placed: the initial download has a budget (check:bundle).
+const ExtraWidget = lazy(() => import('./ExtraWidgets'));
 
 function SearchWidget({ widget }: { widget: Widget }) {
   return <LiveSearch inputId={`search-${widget.id}`} placeholder={String(widget.settings.placeholder || 'Search posts…')} />;
@@ -112,7 +115,7 @@ export default function WidgetRenderer({ widget }: { widget: Widget }) {
           variant={widget.settings.style === 'link' ? 'link' : 'button'}
         />
       );
-      default: return null;
+      default: return <Suspense fallback={null}><ExtraWidget widget={widget} /></Suspense>;
     }
   })();
 

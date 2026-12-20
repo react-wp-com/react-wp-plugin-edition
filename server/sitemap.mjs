@@ -15,6 +15,7 @@
  * per TTL, not one per visit.
  */
 import { securitySettings } from './middleware/securitySettings.mjs';
+import { TAG_INDEX_MINIMUM, fetchTags } from './tagSeo.mjs';
 
 const escapeXml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;')
@@ -84,11 +85,13 @@ export async function buildSitemap(origin, config) {
   let entries = [];
   let categories = [];
   let plugins = [];
+  let tags = [];
   if (config?.supabaseUrl && config?.supabasePublishableKey) {
-    [entries, categories, plugins] = await Promise.all([
+    [entries, categories, plugins, tags] = await Promise.all([
       fetchEntries(config).catch(() => []),
       fetchCategories(config),
       fetchPlugins(config),
+      fetchTags((path) => get(config, path)),
     ]);
   }
 
@@ -109,6 +112,9 @@ export async function buildSitemap(origin, config) {
     ...(Array.isArray(categories) ? categories : [])
       .filter((row) => row?.slug && used.has(String(row.id)))
       .map((row) => urlEntry(`${cleanOrigin}/category/${row.slug}`, null, 'weekly', '0.4')),
+    ...tags
+      .filter((tag) => tag.count >= TAG_INDEX_MINIMUM)
+      .map((tag) => urlEntry(`${cleanOrigin}/tag/${encodeURIComponent(tag.slug)}`, null, 'weekly', '0.4')),
     ...(Array.isArray(plugins) ? plugins : [])
       .filter((row) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(String(row?.slug)))
       .map((row) => urlEntry(`${cleanOrigin}/plugins/${encodeURIComponent(row.slug)}`, row.updated_at, 'monthly', '0.6')),

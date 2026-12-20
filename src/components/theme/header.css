@@ -1,0 +1,114 @@
+/*
+ * Header row fitting, the compact search and the action buttons. Global names on purpose, like theme.css:
+ * Theme Editor → Custom CSS targets them.
+ */
+
+/* Unfolded header: the logo and title keep their width; the search box and menu give way instead. */
+.rwp-header:not(.rwpt-compact) .rwpt-block-site-logo,
+.rwp-header:not(.rwpt-compact) .rwpt-zone:has(> .rwpt-block-site-logo) { flex-shrink: 0; }
+.rwp-header:not(.rwpt-compact) .rwpt-zones-centered {
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+}
+.rwp-header:not(.rwpt-compact) .rwpt-block-primary-menu { flex: 0 1 auto; min-width: 0; }
+.rwp-header:not(.rwpt-compact) .rwp-nav { flex-wrap: wrap; min-width: 0; }
+.rwp-header .rwpt-block-header-actions { flex: none; }
+
+.rwp-header .rwpt-block-search { flex: 0 1 260px; min-width: 150px; }
+.rwp-header .rwpt-block-search:has(.rwpt-search-toggle) { flex: none; min-width: 0; }
+.rwp-header .rwpt-search .rwp-live-search-row { padding-block: 2px; padding-inline: 14px 4px; border-width: 1px; box-shadow: none; }
+.rwp-header .rwpt-search .rwp-live-search-row input[type="search"] { min-width: 0; font-size: 14px; }
+.rwp-header .rwpt-search .rwp-live-search-go { padding: 7px 14px; font-size: 13px; }
+
+/* Compact search: the panel hangs from the header, not the button, so it cannot leave the screen. */
+.rwpt-search-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--rwpc-border, #e5e7eb);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--rwpc-header-text, #374151);
+  cursor: pointer;
+}
+
+.rwpt-search-button:hover,
+.rwpt-search-button[aria-expanded='true'] {
+  border-color: var(--rwpc-primary, #4f46e5);
+  color: var(--rwpc-primary, #4f46e5);
+}
+
+.rwpt-search-panel {
+  position: absolute;
+  z-index: 9802;
+  top: calc(100% + 8px);
+  inset-inline-end: 16px;
+  width: min(440px, calc(100% - 32px));
+}
+
+.rwpt-search-panel .rwpt-search .rwp-live-search-row {
+  padding-block: 6px;
+  box-shadow: 0 18px 40px rgb(15 23 42 / 18%);
+}
+
+/* Action buttons. Classes are doubled to beat the menu's account-link and module button rules. */
+.rwpt-actions.rwpt-actions { gap: 8px; }
+
+.rwpt-actions.rwpt-actions .rwpt-action.rwpt-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rwpc-header-text, #374151);
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+
+.rwpt-actions-filled.rwpt-actions .rwpt-action.rwpt-action-register,
+.rwpt-actions-outline.rwpt-actions .rwpt-action.rwpt-action { border-color: var(--rwpc-border, #d1d5db); }
+
+.rwpt-actions.rwpt-actions .rwpt-action.rwpt-action:hover,
+.rwpt-actions.rwpt-actions .rwpt-action.rwpt-action:focus-visible {
+  border-color: var(--rwpc-primary, #4f46e5);
+  color: var(--rwpc-primary, #4f46e5);
+}
+
+.rwpt-actions-plain.rwpt-actions .rwpt-action.rwpt-action:hover { border-color: transparent; }
+
+.rwpt-actions-filled.rwpt-actions .rwpt-action.rwpt-action-login {
+  background: var(--rwpc-button-bg, #4f46e5);
+  color: var(--rwpc-button-text, #fff);
+}
+
+.rwpt-actions-filled.rwpt-actions .rwpt-action.rwpt-action-login:hover,
+.rwpt-actions-filled.rwpt-actions .rwpt-action.rwpt-action-login:focus-visible {
+  border-color: transparent;
+  background: var(--rwpc-button-hover, #4338ca);
+  color: var(--rwpc-button-text, #fff);
+}
+
+/* Icon only: round buttons, with the text still read aloud. The phone menu keeps the text. */
+.rwpt-actions-icon.rwpt-actions:not(.rwp-nav-account) .rwpt-action.rwpt-action { width: 40px; padding: 0; }
+.rwpt-actions-icon:not(.rwp-nav-account) .rwpt-action-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}

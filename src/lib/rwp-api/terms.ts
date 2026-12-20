@@ -13,7 +13,8 @@
  * by row level security (manage_categories for terms, edit rights on the post for assignments).
  *
  * Not provided: term meta storage is rwp_meta (see meta.ts); there is no public archive route for
- * taxonomies other than 'category', so rwp_get_term_link() for them is an address that renders nothing.
+ * taxonomies other than 'category' and 'post_tag' (/tag/:slug), so rwp_get_term_link() for them is an
+ * address that renders nothing.
  */
 import { applyFilters, doAction } from '../../core/hooks';
 import { client } from '../db';
@@ -217,7 +218,8 @@ export async function rwp_insert_term(term: string, taxonomy: string, args: Term
   if (pre instanceof RWP_Error) return pre;
   const name = rwp_strip_all_tags(String(pre ?? term)).trim();
   if (!name) return new RWP_Error('empty_term_name', 'A name is required for this term.');
-  const slug = rwp_sanitize_title(args.slug || name);
+  // Slugs are a–z only; a tag named in another alphabet still has to be creatable, so it gets a generated one.
+  const slug = rwp_sanitize_title(args.slug || name) || (taxonomy === 'post_tag' ? `tag-${crypto.randomUUID().slice(0, 8)}` : '');
   if (!slug) return new RWP_Error('empty_term_name', 'The name cannot be turned into a slug.');
   if (await rwp_get_term_by('slug', slug, taxonomy)) return new RWP_Error('term_exists', 'A term with the name provided already exists in this taxonomy.');
   const row: Record<string, unknown> = applyFilters('rwp_insert_term_data', { name, slug, description: args.description ?? '', ...(taxonomy === 'category' ? {} : { taxonomy, parent: args.parent && args.parent !== '0' ? args.parent : null }) }, taxonomy, args);

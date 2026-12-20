@@ -52,19 +52,22 @@ export default function LiveSearch({ placeholder = 'Search posts…', buttonLabe
     setLoading(true);
     // Debounced, so typing a word sends one request rather than one per key.
     const timer = window.setTimeout(() => {
-      void client.from('pages').select('id,title,slug,is_post')
+      const published = () => client.from('pages').select('id,title,slug,is_post')
         .eq('status', 'published').eq('is_site_template', false)
-        .ilike('title', likePattern(trimmed))
         .order('is_post', { ascending: false }).order('created_at', { ascending: false })
-        .limit(limit)
-        .then(({ data, error }) => {
-          if (!current) return;
-          // A failed request is not "nothing found"; Go still opens the full results page.
-          setFailed(Boolean(error));
-          setResults(error ? [] : (data || []) as Result[]);
-          setActive(-1);
-          setLoading(false);
-        });
+        .limit(limit);
+      const byTag = import('../lib/tags').then((lib) => lib.pageIdsMatchingTags(trimmed))
+        .then(async (ids) => (ids.length ? ((await published().in('id', ids)).data || []) as Result[] : []))
+        .catch(() => [] as Result[]);
+      void Promise.all([published().ilike('title', likePattern(trimmed)), byTag]).then(([{ data, error }, tagged]) => {
+        if (!current) return;
+        // A failed request is not "nothing found"; Go still opens the full results page.
+        setFailed(Boolean(error));
+        const titled = (data || []) as Result[];
+        setResults(error ? [] : [...titled, ...tagged.filter((row) => !titled.some((other) => other.id === row.id))].slice(0, limit));
+        setActive(-1);
+        setLoading(false);
+      });
     }, 250);
     return () => { current = false; window.clearTimeout(timer); };
   }, [limit, trimmed]);

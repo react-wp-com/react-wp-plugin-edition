@@ -56,6 +56,7 @@ const MyPurchases = lazy(() => import('./components/MyPurchases'));
 const PagesList = lazy(() => import('./components/PagesList'));
 const PageEditor = lazy(() => import('./components/PageEditor'));
 const CategoriesManager = lazy(() => import('./components/CategoriesManager'));
+const TagsManager = lazy(() => import('./components/TagsManager'));
 const MediaLibrary = lazy(() => import('./components/MediaLibrary'));
 const UsersManager = lazy(() => import('./components/UsersManager'));
 
@@ -497,6 +498,8 @@ function InstalledDashboard({ supabase, onReconfigure }: { supabase: Client; onR
       <PageEditor key={subsection} role={role} initialIsPost={subsection === 'new-post'} onSaved={(saved) => (saved ? setEditingPage(saved) : backToList())} onCancel={backToList} />
     ) : subsection === 'categories' ? (
       <CategoriesManager />
+    ) : subsection === 'tags' ? (
+      <TagsManager />
     ) : (
       <PagesList role={role} onCreate={(isPost) => navigate('content', isPost ? 'new-post' : 'new-page')} onEdit={setEditingPage} />
     );

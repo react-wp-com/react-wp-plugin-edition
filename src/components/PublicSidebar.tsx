@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { loadWidgetAreas, type WidgetAreas } from '../lib/widgets';
+import { emptyAreas, loadWidgetAreas, type WidgetAreas } from '../lib/widgets';
 import type { Post } from '../lib/types';
 import { useTheme } from '../lib/theme';
 import { useTranslation } from '../context/I18nContext';
@@ -14,6 +14,8 @@ interface PublicSidebarProps {
   onSearch?: (value: string) => void;
   /** A page's own choice ("sticky", "fixed", "scroll"); anything else follows the Theme Editor. */
   behavior?: string | null;
+  /** A single post: shows the Post Sidebar widgets, or the page ones while that area is empty. */
+  isPost?: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ interface PublicSidebarProps {
  * area, which renders the widgets from Menus → Sidebar & Widgets, and falls back to the original
  * hardcoded sidebar when none are configured, so existing sites do not lose their sidebar.
  */
-export default function PublicSidebar({ recentPosts = [], search, onSearch, behavior: pageBehavior }: PublicSidebarProps) {
+export default function PublicSidebar({ recentPosts = [], search, onSearch, behavior: pageBehavior, isPost = false }: PublicSidebarProps) {
   const [areas, setAreas] = useState<WidgetAreas | null>(null);
   const { theme } = useTheme();
   const { t } = useTranslation();
@@ -29,7 +31,7 @@ export default function PublicSidebar({ recentPosts = [], search, onSearch, beha
   useEffect(() => {
     loadWidgetAreas()
       .then(setAreas)
-      .catch(() => setAreas({ sidebar: [], footer: [] }));
+      .catch(() => setAreas(emptyAreas));
   }, []);
 
   const behavior = pageBehavior === 'scroll' || pageBehavior === 'sticky' || pageBehavior === 'fixed' ? pageBehavior : theme.layout.sidebar.options.behavior;
@@ -37,7 +39,7 @@ export default function PublicSidebar({ recentPosts = [], search, onSearch, beha
   if (areas === null) return <aside className={className} aria-label="Sidebar" />;
 
   const renderWidgetArea = (source: 'sidebar' | 'footer') => {
-    const widgets = areas[source];
+    const widgets = source === 'sidebar' && isPost && areas.post_sidebar.length ? areas.post_sidebar : areas[source];
     if (widgets.length > 0) {
       return <div className="rwpt-widget-stack">{widgets.map((widget) => <WidgetRenderer key={widget.id} widget={widget} />)}</div>;
     }

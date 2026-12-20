@@ -4,6 +4,7 @@
  */
 
 import { sanitizeTrackingHtml } from '../src/lib/scriptSanitizer.js';
+import { fetchTags, tagAsPage } from './tagSeo.mjs';
 import { themeColorCss } from '../src/lib/themeColors.js';
 import { themeFontCss } from '../src/lib/themeFonts.js';
 import { preloaderScriptTag } from '../src/lib/preloader.js';
@@ -168,9 +169,13 @@ async function renderSeoTags(pathname, origin, config, options, app) {
     let page = null;
     const categorySlug = /^category\/([^/]+)$/.exec(slug)?.[1];
     const pluginSlug = /^plugins\/([^/]+)$/.exec(slug)?.[1];
+    const tagPath = /^tag\/([^/]+)$/.exec(slug)?.[1];
     if (categorySlug) {
       const rows = await get(baseUrl, key, `categories?slug=eq.${encodeURIComponent(decodeURIComponent(categorySlug))}&select=name,slug,description&limit=1`);
       if (rows?.[0]) page = categoryAsPage(rows[0], options);
+    } else if (tagPath) {
+      const [tag] = await fetchTags((path) => get(baseUrl, key, path), decodeURIComponent(tagPath));
+      if (tag) page = tagAsPage(tag, options);
     } else if (pluginSlug) {
       // A marketplace plugin's own page (RWP Plugin Marketplace). Only approved listings are readable with this key.
       const rows = await get(baseUrl, key, `rwp_plugins?slug=eq.${encodeURIComponent(decodeURIComponent(pluginSlug))}&status=eq.approved&${PLUGIN_COLUMNS}&limit=1`).catch(() => null);
@@ -302,7 +307,8 @@ export function buildSeoTags({ page, slug, origin, options, app, category = null
     description && `<meta name="description" content="${escapeHtml(description)}">`,
     keywords && `<meta name="keywords" content="${escapeHtml(keywords)}">`,
     page?.noindex
-      ? '<meta name="robots" content="noindex, nofollow">'
+      // A thin tag page stays out of results but its links are still followed.
+      ? `<meta name="robots" content="noindex, ${page.follow ? 'follow' : 'nofollow'}">`
       // Allows large image previews and full snippets in results and Discover.
       : '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">',
     // The featured image is usually the largest thing on screen: start fetching it before the app runs.

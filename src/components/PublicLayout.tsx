@@ -3,7 +3,7 @@ import styles from './PublicLayout.module.css';
 import AdminToolbar from './AdminToolbar';
 import { ThemeChromeProvider, ThemeFooter, ThemeHeader, ThemePreviewBanner, useThemeDocument, type ThemeChrome } from './theme/ThemeLayoutRenderer';
 import { isThemePreviewEmbed } from '../lib/theme';
-import { loadWidgetAreas } from '../lib/widgets';
+import { emptyAreas, loadWidgetAreas } from '../lib/widgets';
 import { HookSlot } from '../core/HookSlot';
 import { firePublicViewEnd, firePublicViewStart, registerShutdownHook } from '../lib/rwp-api/lifecycle';
 import SiteTemplate from './SiteTemplate';
@@ -68,7 +68,7 @@ export default function PublicLayout({
   useThemeDocument();
 
   useEffect(() => {
-    loadWidgetAreas().then(setWidgets).catch(() => setWidgets({ sidebar: [], footer: [] }));
+    loadWidgetAreas().then(setWidgets).catch(() => setWidgets(emptyAreas));
   }, []);
 
   // WordPress's template_redirect, enqueue_scripts, wp_head and wp_body_open before a public view,

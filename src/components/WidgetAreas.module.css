@@ -197,7 +197,8 @@
 }
 
 .widgetBody input,
-.widgetBody select {
+.widgetBody select,
+.widgetBody textarea {
   box-sizing: border-box;
   width: 100%;
   border: 1px solid #dbe1ea;

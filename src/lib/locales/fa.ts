@@ -31,6 +31,8 @@ const fa: TranslationDictionary = {
 
   'archive.searchResults': 'نتایج جستجو برای «{term}»',
   'archive.category': 'دسته: {name}',
+  'archive.tag': 'برچسب: {name}',
+  'archive.tagMissing': 'برچسب پیدا نشد',
   'archive.author': 'نوشته‌های {name}',
   'archive.nothingFound': 'چیزی پیدا نشد.',
   'archive.previous': 'قبلی',
@@ -38,6 +40,10 @@ const fa: TranslationDictionary = {
   'archive.thisAuthor': 'این نویسنده',
 
   'widgets.noCategories': 'هنوز دسته‌ای وجود ندارد.',
+  'widgets.noPages': 'هنوز برگه‌ای وجود ندارد.',
+  'widgets.noTags': 'هنوز برچسبی وجود ندارد.',
+  'widgets.noComments': 'هنوز دیدگاهی ثبت نشده است.',
+  'widgets.readMore': 'بیشتر بخوانید',
 
   'comments.title': 'دیدگاه‌ها',
   'comments.count': '{count} دیدگاه',

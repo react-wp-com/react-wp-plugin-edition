@@ -16,6 +16,7 @@ import { configureSecuritySettings, refreshSecuritySettings, securitySettings } 
 import { PLUGIN_COLUMNS, buildSeoTags, categoryAsPage, pluginAsPage, readSeoSettings } from './seo.mjs';
 import { buildSeoBody, withSeoBody } from './seoContent.mjs';
 import { buildRobots, buildSitemap } from './sitemap.mjs';
+import { fetchTags, tagAsPage } from './tagSeo.mjs';
 import { normalizeStaticPath, shellTemplateFor, staticFileFor } from './staticPages.mjs';
 
 /** Marks a file this module wrote, so `writeStaticPages` never mistakes it for the untouched app shell. */
@@ -78,6 +79,7 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
   let app;
   let categories = [];
   let plugins = [];
+  let tags = [];
   const mediaByUrl = new Map();
   try {
     const key = config.supabasePublishableKey;
@@ -101,6 +103,10 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
       signal: AbortSignal.timeout(15_000),
     }).catch(() => null);
     if (listedPlugins?.ok) plugins = await listedPlugins.json();
+    tags = await fetchTags(async (query) => {
+      const answer = await fetchImpl(`${base}/${query}`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
+      return answer.ok ? answer.json() : [];
+    });
     // Alt text for each page's featured image (its social image).
     const library = await fetchImpl(`${base}/media?select=url,alt_text,width,height&limit=5000`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
@@ -121,6 +127,9 @@ export async function writeSeoHeads({ distDir, config, origin, fetchImpl = globa
     ...(Array.isArray(categories) ? categories : [])
       .filter((row) => row?.slug && row.name)
       .map((row) => ({ address: normalizeStaticPath(`/category/${row.slug}`), page: categoryAsPage(row, options), slug: `category/${row.slug}` }))
+      .filter((target) => target.address),
+    ...tags
+      .map((tag) => ({ address: normalizeStaticPath(`/tag/${tag.slug}`), page: tagAsPage(tag, options), slug: `tag/${tag.slug}` }))
       .filter((target) => target.address),
     ...(Array.isArray(plugins) ? plugins : [])
       .filter((row) => row?.slug && row.title)

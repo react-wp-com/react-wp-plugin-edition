@@ -4,6 +4,7 @@ import type { AdminNavItem } from '../lib/adminNavigation';
 import { collectScreenText, queryWords, searchScreens, textScore, type AdminHit } from '../lib/adminSearch';
 import { flashElement, requestReveal } from '../lib/adminReveal';
 import { rwp } from '../lib/rwp';
+import { pageIdsMatchingTags } from '../lib/tags';
 import { settingsCatalog, settingsTabs } from '../lib/settingsInfo';
 import { settingsTabById } from '../lib/settingsInfo/tabs';
 import { highlightParts, parseQuery, searchSettings } from '../lib/settingsInfo/search';
@@ -19,7 +20,7 @@ interface AdminSearchProps {
 interface PageRow { id: string | number; title: string; slug: string; status: string | null; is_post: boolean; is_site_template?: boolean | null }
 interface MediaRow { id: string; title: string | null; alt_text: string | null; url: string; file_name: string | null; mime_type: string | null }
 interface CategoryRow { id: string; name: string; slug: string }
-interface Remote { query: string; pages: PageRow[]; media: MediaRow[]; categories: CategoryRow[] }
+interface Remote { query: string; pages: PageRow[]; media: MediaRow[]; categories: CategoryRow[]; tags: CategoryRow[] }
 
 const snippet = (text: string, length = 150) => (text.length > length ? `${text.slice(0, length - 3).trimEnd()}…` : text);
 /** % and _ are ilike wildcards; a person typing them means the characters. */
@@ -33,13 +34,18 @@ async function searchContent(query: string, wants: { pages: boolean; media: bool
   const safe = <T,>(promise: PromiseLike<{ data: T[] | null; error?: unknown }>): Rows<T> =>
     Promise.resolve(promise).then((result) => ({ data: result.error ? null : result.data })).catch(() => ({ data: null }));
   const pageSelect = 'id,title,slug,status,is_post,is_site_template';
-  const [byTitle, bySlug, byMediaTitle, byAlt, byFile, categories] = await Promise.all([
+  // Posts and pages are also found by their tags.
+  const taggedIds = wants.pages ? await pageIdsMatchingTags(query).catch(() => []) : [];
+  const [byTitle, bySlug, byMediaTitle, byAlt, byFile, categories, tagNames, tagSlugs, byTag] = await Promise.all([
     wants.pages ? safe<PageRow>(client.from('pages').select(pageSelect).ilike('title', pattern).order('updated_at', { ascending: false }).limit(8)) : { data: [] },
     wants.pages ? safe<PageRow>(client.from('pages').select(pageSelect).ilike('slug', pattern).limit(8)) : { data: [] },
     wants.media ? safe<MediaRow>(client.from('media').select('id,title,alt_text,url,file_name,mime_type').ilike('title', pattern).limit(6)) : { data: [] },
     wants.media ? safe<MediaRow>(client.from('media').select('id,title,alt_text,url,file_name,mime_type').ilike('alt_text', pattern).limit(6)) : { data: [] },
     wants.media ? safe<MediaRow>(client.from('media').select('id,title,alt_text,url,file_name,mime_type').ilike('file_name', pattern).limit(6)) : { data: [] },
     wants.categories ? safe<CategoryRow>(client.from('categories').select('id,name,slug').ilike('name', pattern).limit(6)) : { data: [] },
+    wants.pages ? safe<CategoryRow>(client.from('rwp_terms').select('id,name,slug').eq('taxonomy', 'post_tag').ilike('name', pattern).limit(6)) : { data: [] },
+    wants.pages ? safe<CategoryRow>(client.from('rwp_terms').select('id,name,slug').eq('taxonomy', 'post_tag').ilike('slug', pattern).limit(6)) : { data: [] },
+    taggedIds.length ? safe<PageRow>(client.from('pages').select(pageSelect).in('id', taggedIds).limit(8)) : { data: [] },
   ]);
   const unique = <T extends { id: string | number }>(...lists: Array<T[] | null>) => {
     const map = new Map<string | number, T>();
@@ -49,9 +55,10 @@ async function searchContent(query: string, wants: { pages: boolean; media: bool
   return {
     query,
     // Site templates (header, footer, 404…) are not content; trashed items are not offered.
-    pages: unique(byTitle.data, bySlug.data).filter((row) => !row.is_site_template && row.status !== 'trash').slice(0, 8),
-    media: unique(byMediaTitle.data, byAlt.data, byFile.data).slice(0, 6),
+    pages: unique<PageRow>(byTitle.data, bySlug.data, byTag.data).filter((row) => !row.is_site_template && row.status !== 'trash').slice(0, 8),
+    media: unique<MediaRow>(byMediaTitle.data, byAlt.data, byFile.data).slice(0, 6),
     categories: categories.data || [],
+    tags: unique<CategoryRow>(tagNames.data, tagSlugs.data).slice(0, 6),
   };
 }
 
@@ -165,6 +172,13 @@ export default function AdminSearch({ navigation, onNavigate, onOpenPage }: Admi
         title: row.name,
         path: `Pages & Posts → Categories · /category/${row.slug}`,
         run: () => onNavigate('content', 'categories'),
+      }));
+      remote.tags.forEach((row) => out.push({
+        key: `tag:${row.id}`,
+        group: 'Tags',
+        title: row.name,
+        path: `Pages & Posts → Tags · /tag/${row.slug}`,
+        run: () => onNavigate('content', has('content', 'tags') ? 'tags' : 'all'),
       }));
       remote.media.forEach((row) => out.push({
         key: `media:${row.id}`,

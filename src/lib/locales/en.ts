@@ -36,6 +36,8 @@ const en = {
   // Archives and search
   'archive.searchResults': 'Search results for “{term}”',
   'archive.category': 'Category: {name}',
+  'archive.tag': 'Tag: {name}',
+  'archive.tagMissing': 'Tag not found',
   'archive.author': 'Posts by {name}',
   'archive.nothingFound': 'Nothing was found.',
   'archive.previous': 'Previous',
@@ -44,6 +46,10 @@ const en = {
 
   // Sidebar widgets
   'widgets.noCategories': 'No categories yet.',
+  'widgets.noPages': 'No pages yet.',
+  'widgets.noTags': 'No tags yet.',
+  'widgets.noComments': 'No comments yet.',
+  'widgets.readMore': 'Read more',
 
   // Comments
   'comments.title': 'Comments',

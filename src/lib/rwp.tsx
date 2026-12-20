@@ -157,6 +157,7 @@ export interface RwpContentAction {
 /** What a site template is shown for. Archives carry what is being listed. */
 export type RwpArchive =
   | { kind: 'category'; slug: string }
+  | { kind: 'tag'; slug: string }
   | { kind: 'author'; id: string }
   | { kind: 'date'; year: number; month?: number }
   | { kind: 'search'; term: string };

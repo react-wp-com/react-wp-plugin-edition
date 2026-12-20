@@ -101,6 +101,12 @@ export const socialNetworks: Array<[string, string]> = [
   ['linkedin', 'LinkedIn'], ['youtube', 'YouTube'], ['github', 'GitHub'],
 ];
 
+/** Icons offered for the header's Register and Log in buttons; drawn in ThemeLayoutRenderer. */
+export const actionIconOptions: Array<[string, string]> = [
+  ['none', 'No icon'], ['user', 'Person'], ['user-circle', 'Person in a circle'], ['user-plus', 'Person with plus'],
+  ['log-in', 'Arrow into door'], ['key', 'Key'], ['lock', 'Lock'], ['pencil', 'Pencil'], ['sparkles', 'Sparkles'], ['star', 'Star'],
+];
+
 export const blockDefinitions: BlockDefinition[] = [
   {
     type: 'site-logo', label: 'Site title / logo', icon: '🏷️', areas: ['header', 'footer'],
@@ -115,9 +121,14 @@ export const blockDefinitions: BlockDefinition[] = [
   {
     type: 'search', label: 'Search bar', icon: '🔍', areas: ['header', 'footer', 'sidebar'],
     description: 'Lists matching pages and posts as visitors type; Go opens the full search results.',
-    defaults: { title: '', placeholder: 'Search posts…', button_text: 'Go' },
+    defaults: { title: '', placeholder: 'Search posts…', button_text: 'Go', header_display: 'icon' },
     fields: [
       titleField,
+      {
+        key: 'header_display', label: 'In the header, show as', kind: 'select',
+        options: [['icon', 'Search icon that opens a box'], ['box', 'Full search box']],
+        help: 'The icon takes the least room beside the logo and menu. Footer and sidebar always show the box.',
+      },
       { key: 'placeholder', label: 'Placeholder', kind: 'text' },
       { key: 'button_text', label: 'Button text (empty hides it)', kind: 'text' },
     ],
@@ -125,8 +136,22 @@ export const blockDefinitions: BlockDefinition[] = [
   {
     type: 'header-actions', label: 'Header action buttons', icon: '🔘', areas: ['header'], unique: true,
     description: 'Register and log in links, the language switcher, plus buttons plugins add to the header (such as the cart).',
-    defaults: { show_register: true, show_login: true, show_plugin_items: true, show_language_switcher: true },
+    defaults: {
+      show_register: true, show_login: true, show_plugin_items: true, show_language_switcher: true,
+      button_style: 'filled', button_display: 'both', login_icon: 'log-in', register_icon: 'user-plus',
+    },
     fields: [
+      {
+        key: 'button_style', label: 'Button style', kind: 'select',
+        options: [['filled', 'Filled Log in, outlined Register'], ['outline', 'Both outlined'], ['plain', 'Plain, no border']],
+      },
+      {
+        key: 'button_display', label: 'Buttons show', kind: 'select',
+        options: [['both', 'Icon and text'], ['icon', 'Icon only'], ['text', 'Text only']],
+        help: 'Icon only keeps the text for screen readers and as a tooltip. Inside the phone menu the text always shows.',
+      },
+      { key: 'login_icon', label: 'Log in icon', kind: 'select', options: actionIconOptions },
+      { key: 'register_icon', label: 'Register icon', kind: 'select', options: actionIconOptions },
       { key: 'show_register', label: 'Show Register', kind: 'checkbox', help: 'Only when registration is open under Settings → Accounts.' },
       { key: 'show_login', label: 'Show Log in / account', kind: 'checkbox' },
       { key: 'show_plugin_items', label: 'Show plugin buttons', kind: 'checkbox' },

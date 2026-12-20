@@ -14,6 +14,7 @@ import PublicLayout from './PublicLayout';
 import PublicSidebar from './PublicSidebar';
 import ContentRenderer from './ContentRenderer';
 import CommentSection from './CommentSection';
+import PageTags from './PageTags';
 import SiteTemplate from './SiteTemplate';
 import styles from './PublicHome.module.css';
 import { rwp } from '../lib/rwp';
@@ -191,6 +192,7 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
         className={styles.content}
         html={rwp.filters.apply('rwp_page_content', page.content, page)}
       />
+      <PageTags pageId={page.id} />
       {/* Posts only: a Like bar under About or Contact would be noise. Pages can use [rwp_engagement]. */}
       {page.is_post && page.status === 'published' && (
         <EngagementBar targetType="page" targetId={page.id} authorId={page.author_id || null} placement="auto" />
@@ -235,7 +237,7 @@ export default function PublicContent({ slug, pageId, onReconfigure, fallback }:
               // The page decides whether it has a sidebar; the theme decides which side. "Hidden" is for the index only.
               <div className={`${styles.grid} rwpt-grid rwpt-sidebar-${sidebarSideOf(theme.layout, page.sidebar_side)}`}>
                 {article}
-                <PublicSidebar behavior={page.sidebar_behavior} />
+                <PublicSidebar behavior={page.sidebar_behavior} isPost={Boolean(page.is_post)} />
               </div>
             ) : article}
           </EngagementTargetProvider>

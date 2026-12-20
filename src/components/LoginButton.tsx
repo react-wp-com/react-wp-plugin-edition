@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { client } from '../lib/db';
 import { loginHref, signOutAndRedirect } from '../lib/account';
 import styles from './LoginButton.module.css';
@@ -6,10 +6,14 @@ import styles from './LoginButton.module.css';
 interface LoginButtonProps {
   label?: string;
   variant?: 'button' | 'link';
+  /** Extra classes, and icons drawn before the label (the header's action buttons). */
+  className?: string;
+  loginIcon?: ReactNode;
+  logoutIcon?: ReactNode;
 }
 
 /** Backs both the navbar auth controls and the [rwp_login] shortcode. */
-export default function LoginButton({ label, variant = 'button' }: LoginButtonProps) {
+export default function LoginButton({ label, variant = 'button', className: extra, loginIcon, logoutIcon }: LoginButtonProps) {
   const [email, setEmail] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -34,7 +38,7 @@ export default function LoginButton({ label, variant = 'button' }: LoginButtonPr
 
   if (!ready) return null;
 
-  const className = variant === 'link' ? styles.link : styles.button;
+  const className = [variant === 'link' ? styles.link : styles.button, extra].filter(Boolean).join(' ');
 
   if (email) {
     return (
@@ -43,10 +47,10 @@ export default function LoginButton({ label, variant = 'button' }: LoginButtonPr
         className={className}
         onClick={() => void signOutAndRedirect()}
       >
-        {label || 'Log out'}
+        {logoutIcon}<span className="rwpt-action-label">{label || 'Log out'}</span>
       </button>
     );
   }
 
-  return <a className={className} href={loginHref()}>{label || 'Log in'}</a>;
+  return <a className={className} href={loginHref()}>{loginIcon}<span className="rwpt-action-label">{label || 'Log in'}</span></a>;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { client } from '../lib/db';
+import { listTags } from '../lib/tags';
 import type { Category, Page } from '../lib/types';
 import { canManageAllPosts, canPublishPosts, type UserRole } from '../lib/roles';
 import { rwp } from '../lib/rwp';
@@ -24,6 +25,16 @@ export default function PagesList({ onCreate, onEdit, role }: { onCreate: (isPos
   const [type, setType] = useState('all');
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
+  // Tag names per page, so the search box finds content by tag too.
+  const [tagText, setTagText] = useState(new Map<number, string>());
+  useEffect(() => {
+    void Promise.all([listTags(), client.from('rwp_term_relationships').select('object_id,term_id').limit(10000)]).then(([tags, { data }]) => {
+      const names = new Map(tags.map((tag) => [tag.id, tag.name]));
+      const next = new Map<number, string>();
+      ((data || []) as Array<{ object_id: number; term_id: string }>).forEach((row) => next.set(row.object_id, `${next.get(row.object_id) || ''} ${names.get(row.term_id) || ''}`));
+      setTagText(next);
+    }).catch(() => {});
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -73,9 +84,9 @@ export default function PagesList({ onCreate, onEdit, role }: { onCreate: (isPos
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return pages.filter((page) => (!term || `${page.title} ${page.slug}`.toLowerCase().includes(term))
+    return pages.filter((page) => (!term || `${page.title} ${page.slug} ${tagText.get(Number(page.id)) || ''}`.toLowerCase().includes(term))
       && (!categoryFilter || (!page.is_site_template && categoryValue(page) === categoryFilter)));
-  }, [categoryFilter, pages, search]);
+  }, [categoryFilter, pages, search, tagText]);
   const visibleIds = useMemo(() => visible.map((page) => page.id), [visible]);
   const selection = useBulkSelection(visibleIds);
 
@@ -260,7 +271,7 @@ export default function PagesList({ onCreate, onEdit, role }: { onCreate: (isPos
         </div>
         <div className={styles.searchWrap}>
           <span aria-hidden="true">⌕</span>
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title or slug" aria-label="Search pages and posts" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title, slug or tag" aria-label="Search pages and posts" />
         </div>
       </div>
       {!loading && (
