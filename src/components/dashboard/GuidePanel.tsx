@@ -85,7 +85,7 @@ export default function GuidePanel({ navigate }: { navigate: Navigate }) {
           <li><strong>Name the site</strong> in <button type="button" className={styles.inlineLink} onClick={() => navigate('settings', 'site')}>Settings → Site</button>: title, tagline, logo and icon, and whether the front page shows the latest posts or a page.</li>
           <li><strong>Connect an image host</strong> on the <button type="button" className={styles.inlineLink} onClick={() => navigate('settings', 'integrations')}>Media &amp; storage card in Settings → Integrations</button> (Cloudinary is the quickest), so you can upload.</li>
           <li><strong>Fill in your profile</strong> in <button type="button" className={styles.inlineLink} onClick={() => navigate('profile')}>Profile</button>: display name and avatar appear next to your comments.</li>
-          <li><strong>Write something</strong> under <button type="button" className={styles.inlineLink} onClick={() => navigate('content', 'new-post')}>Pages &amp; Posts → Add post</button>, then add it to the header in <button type="button" className={styles.inlineLink} onClick={() => navigate('menus', 'menus')}>Menus</button>.</li>
+          <li><strong>Write something</strong> under <button type="button" className={styles.inlineLink} onClick={() => navigate('content', 'new-post')}>Pages &amp; Posts → Add post</button>, then add it to the header in <button type="button" className={styles.inlineLink} onClick={() => navigate('appearance', 'menus')}>Appearance → Menus</button>.</li>
           <li><strong>Decide who can sign up</strong> in <button type="button" className={styles.inlineLink} onClick={() => navigate('settings', 'accounts')}>Settings → Accounts</button>.</li>
           <li>Work through <button type="button" className={styles.inlineLink} onClick={() => navigate('dashboard', 'overview')}>Dashboard → Overview</button>: it lists what is still missing, with the steps to fix each item.</li>
         </ol>
@@ -164,7 +164,7 @@ export default function GuidePanel({ navigate }: { navigate: Navigate }) {
       </Section>
 
       <Section id="menus" icon="🧭" title="Menus & widgets">
-        <p>Menus → Menus builds the header links, with one level of dropdowns. Menu labels and URLs can personalise themselves for the signed-in visitor:</p>
+        <p>Appearance → Menus builds the header links, with one level of dropdowns. Menu labels and URLs can personalise themselves for the signed-in visitor:</p>
         <ul>
           {menuPlaceholders.map((placeholder) => (
             <li key={placeholder.token}><code>{placeholder.token}</code> (in the {placeholder.where}): {placeholder.description}</li>
@@ -175,7 +175,7 @@ export default function GuidePanel({ navigate }: { navigate: Navigate }) {
           example &ldquo;Log in&rdquo; instead of <code>#profile_both#</code>). Hiding a link does not protect the page behind it.
         </p>
         <p>
-          Menus → Sidebar &amp; Widgets places Search, Recent Posts, Categories, Text/HTML, a Navigation Menu or a Login box
+          Appearance → Sidebar places Search, Recent Posts, Categories, Text/HTML, a Navigation Menu or a Login box
           in the sidebar or footer. The sidebar shows on pages with <strong>Show sidebar</strong> ticked in the editor.
         </p>
       </Section>

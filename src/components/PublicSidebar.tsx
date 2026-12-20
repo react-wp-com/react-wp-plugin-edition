@@ -19,8 +19,8 @@ interface PublicSidebarProps {
 }
 
 /**
- * The sidebar's blocks come from Appearance → Theme Editor → Sidebar. Its default is one Widget
- * area, which renders the widgets from Menus → Sidebar & Widgets, and falls back to the original
+ * The sidebar's blocks come from Appearance → Sidebar → Layout. Its default is one Widget
+ * area, which renders the widgets from Appearance → Sidebar, and falls back to the original
  * hardcoded sidebar when none are configured, so existing sites do not lose their sidebar.
  */
 export default function PublicSidebar({ recentPosts = [], search, onSearch, behavior: pageBehavior, isPost = false }: PublicSidebarProps) {

@@ -52,7 +52,7 @@ const empty = {
   seo_title: '', meta_description: '', focus_keyword: '', canonical_url: '', noindex: false,
   og_title: '', og_description: '', og_image: '', twitter_card: 'summary_large_image',
   meta_keywords: '',
-  // "default": follow Appearance → Theme Editor → Sidebar.
+  // "default": follow Appearance → Sidebar → Layout.
   sidebar_side: 'default', sidebar_behavior: 'default', featured_image_alt: '',
 };
 
@@ -341,7 +341,7 @@ export default function PageEditor({ page, initialIsPost = false, onSaved, onCan
               </select>
             </label>
             <label className={styles.checkRow}><input type="checkbox" checked={form.sidebar_behavior === 'sticky' || form.sidebar_behavior === 'fixed'} onChange={(e) => field('sidebar_behavior', e.target.checked ? 'sticky' : 'default')} /> Sticky sidebar</label>
-            <span className={styles.help}>Only used when Show sidebar is ticked. Sticky keeps the sidebar in view while the content scrolls and stops where the content ends; a tall sidebar scrolls inside itself. Unticked follows Appearance → Theme Editor → Sidebar. Phones always show the sidebar below the content.</span>
+            <span className={styles.help}>Only used when Show sidebar is ticked. Sticky keeps the sidebar in view while the content scrolls and stops where the content ends; a tall sidebar scrolls inside itself. Unticked follows Appearance → Sidebar → Layout. Phones always show the sidebar below the content.</span>
           </fieldset>
           <label>Status<select value={form.status} disabled={!canPublishPosts(role)} onChange={(e) => field('status', e.target.value)}><option value="draft">Draft</option><option value="published">Published</option></select></label>
         </aside>

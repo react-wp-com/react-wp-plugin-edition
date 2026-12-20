@@ -273,7 +273,7 @@ async function adminNotices(): Promise<RwpSetupNotice[]> {
       level: 'optional',
       title: 'Build your navigation menu',
       description: 'The header still shows the sample links (Home, Sample Page, Admin Dashboard).',
-      action: { label: 'Open Menus', section: 'menus', subsection: 'menus' },
+      action: { label: 'Open Menus', section: 'appearance', subsection: 'menus' },
     });
   }
 

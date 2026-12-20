@@ -116,7 +116,7 @@ export const blockDefinitions: BlockDefinition[] = [
     type: 'primary-menu', label: 'Navigation menu', icon: '🧭', areas: ['header'], unique: true,
     description: 'A menu with dropdowns and a mobile toggle.',
     defaults: { menu_id: '' },
-    fields: [{ key: 'menu_id', label: 'Menu', kind: 'menu', help: 'The primary menu is the one edited under Menus → Menus.' }],
+    fields: [{ key: 'menu_id', label: 'Menu', kind: 'menu', help: 'The primary menu is the one edited under Appearance → Menus.' }],
   },
   {
     type: 'search', label: 'Search bar', icon: '🔍', areas: ['header', 'footer', 'sidebar'],
@@ -186,7 +186,7 @@ export const blockDefinitions: BlockDefinition[] = [
   },
   {
     type: 'widget-area', label: 'Widget area', icon: '🧩', areas: ['footer', 'sidebar'],
-    description: 'The widgets arranged under Menus → Sidebar & Widgets.',
+    description: 'The widgets arranged under Appearance → Sidebar.',
     defaults: { source: 'sidebar' },
     fields: [{ key: 'source', label: 'Widgets from', kind: 'select', options: [['sidebar', 'Sidebar widgets'], ['footer', 'Footer widgets']] }],
   },

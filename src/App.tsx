@@ -48,6 +48,7 @@ const AdminLayout = lazy(() => import('./components/AdminLayout'));
 const AdminErrorBoundary = lazy(() => import('./components/AdminErrorBoundary'));
 const SiteSettings = lazy(() => import('./components/SiteSettings'));
 const MenusScreen = lazy(() => import('./components/MenusScreen'));
+const SidebarScreen = lazy(() => import('./components/SidebarScreen'));
 const CommentsManager = lazy(() => import('./components/CommentsManager'));
 const ProfileManager = lazy(() => import('./components/ProfileManager'));
 const PluginsManager = lazy(() => import('./components/PluginsManager'));
@@ -235,7 +236,11 @@ const editorUrl = (id: string | number) => `/admin?${new URLSearchParams({ secti
 const requestedLocation = () => {
   const params = new URLSearchParams(window.location.search);
   // ?shop= is the old Shop tab parameter.
-  return { section: params.get('section') || 'dashboard', subsection: params.get('tab') || params.get('shop') || '' };
+  const section = params.get('section') || 'dashboard';
+  const subsection = params.get('tab') || params.get('shop') || '';
+  // The Theme Editor's Sidebar tab moved to Appearance → Sidebar.
+  if (section === 'appearance' && params.get('area') === 'sidebar') return { section, subsection: 'sidebar' };
+  return { section, subsection };
 };
 
 /** Only shown when Supabase itself failed; the real error is printed, so it is not mistaken for a paused project. */
@@ -507,14 +512,12 @@ function InstalledDashboard({ supabase, onReconfigure }: { supabase: Client; onR
     content = <MediaLibrary />;
   } else if (section === 'users') {
     content = <UsersManager role={role} />;
-  } else if (section === 'menus') {
-    content = <MenusScreen tab={subsection} />;
   } else if (section === 'settings') {
     content = <SiteSettings tab={subsection} onBrandingChange={setBranding} navigate={navigate} />;
   } else if (section === 'appearance') {
     content = (
       <Suspense fallback={<div className={styles.loadingScreenInline} role="status">Loading…</div>}>
-        <ThemeEditor />
+        {subsection === 'menus' ? <MenusScreen /> : subsection === 'sidebar' ? <SidebarScreen /> : <ThemeEditor />}
       </Suspense>
     );
   } else if (section === 'plugins') {

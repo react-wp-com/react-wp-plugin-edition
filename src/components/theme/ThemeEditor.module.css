@@ -1114,3 +1114,13 @@
 .fontPanel { display: flex; flex-direction: column; gap: 14px; max-width: 640px; }
 .fontPanel label { display: flex; flex-direction: column; gap: 5px; color: #475569; font-size: .84rem; font-weight: 700; }
 .fontPanel input, .fontPanel select { box-sizing: border-box; width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; color: #1e293b; background: #fff; font: inherit; font-weight: 400; }
+
+/* Read by screen readers only. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

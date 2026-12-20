@@ -41,12 +41,12 @@ import './header.css';
 export interface ThemeChrome {
   siteTitle: string;
   branding?: Pick<SiteBranding, 'site_tagline' | 'site_logo' | 'header_display' | 'logo_height'>;
-  /** The primary menu (Menus → Menus), before placeholders are resolved. */
+  /** The primary menu (Appearance → Menus), before placeholders are resolved. */
   menuLinks: DynamicMenuLink[];
   signedIn: boolean;
   showAuthLinks: boolean;
   canRegister: boolean;
-  /** Widget areas from Menus → Sidebar & Widgets; null while loading. */
+  /** Widget areas from Appearance → Sidebar; null while loading. */
   widgets: WidgetAreas | null;
 }
 

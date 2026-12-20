@@ -49,13 +49,9 @@ const coreNavigation: AdminNavItem[] = [
     submenu: [
       // The editor's area tabs (Header, Footer, …) are kept in &area=, not here.
       { id: 'theme-editor', label: 'Theme Editor', icon: '🖌️' },
-    ],
-  },
-  {
-    id: 'menus', label: 'Menus', icon: '🧭', capability: 'manage_options',
-    submenu: [
       { id: 'menus', label: 'Menus', icon: '🔗' },
-      { id: 'widgets', label: 'Sidebar & Widgets', icon: '🧩' },
+      // Sidebar widgets and sidebar layout together: the one place for the sidebar.
+      { id: 'sidebar', label: 'Sidebar', icon: '🧩' },
     ],
   },
   { id: 'users', label: 'Users', icon: '👥', capability: 'list_users' },
@@ -107,11 +103,14 @@ const legacySections: Record<string, [string, string]> = {
   // Floating Login was a plugin page before it moved into Settings.
   'floating-login': ['settings', 'floating-login'],
   categories: ['content', 'categories'],
+  // Menus was its own section before it moved under Appearance.
+  menus: ['appearance', 'menus'],
   'rwp-shop-products': ['rwp-shop', 'products'],
 };
 
 /** Renamed or merged submenu items, per section. */
 const legacySubsections: Record<string, Record<string, string>> = {
+  appearance: { widgets: 'sidebar' },
   'rwp-page-builder': { pages: 'site-pages', 'shop-pages': 'templates' },
 };
 

@@ -25,6 +25,9 @@ import FontPanel from './FontPanel';
  * Appearance → Theme Editor. One draft covers every tab, so switching tabs keeps unsaved work and
  * one Save writes the whole theme. The area tab lives in &area= next to the admin's section/tab,
  * so a reload returns to it.
+ *
+ * The sidebar area is not one of the tabs here: Appearance → Sidebar shows it, as
+ * <ThemeEditor only="sidebar">, next to the sidebar's widgets.
  */
 
 type CodeKind = 'markup' | 'scripts' | 'css';
@@ -78,13 +81,13 @@ const validateField = (definition: CodeFieldDefinition, value: string): CodeIssu
   definition.kind === 'scripts' ? validateScripts(value) : definition.kind === 'css' ? validateCss(value) : validateMarkup(value);
 
 const editorTabs: Array<{ id: EditorTab; label: string }> = [
-  ...themeAreaIds.map((id) => ({ id, label: themeAreaLabels[id] })),
+  ...themeAreaIds.filter((id) => id !== 'sidebar').map((id) => ({ id, label: themeAreaLabels[id] })),
   { id: 'colors', label: 'Colors' },
   { id: 'fonts', label: 'Fonts' },
   { id: 'css', label: 'Custom CSS & Code' },
 ];
 
-const tabLabel = (id: EditorTab) => editorTabs.find((item) => item.id === id)!.label;
+const tabLabel = (id: EditorTab) => editorTabs.find((item) => item.id === id)?.label ?? id;
 const isArea = (id: EditorTab): id is ThemeAreaId => id !== 'colors' && id !== 'fonts' && id !== 'css';
 
 const isEditorTab = (value: string | null): value is EditorTab => editorTabs.some((tab) => tab.id === value);
@@ -160,7 +163,12 @@ function LayoutJsonEditor({ area, layout, dispatch, onValidity }: {
   );
 }
 
-export default function ThemeEditor() {
+export default function ThemeEditor({ only, active = true }: {
+  /** Edit this one area, without the tab row. */
+  only?: 'sidebar';
+  /** False while kept mounted but hidden: keyboard shortcuts are then ignored. */
+  active?: boolean;
+} = {}) {
   const [state, dispatch] = useReducer(themeEditorReducer, defaultTheme(), initialEditorState);
   const { draft, saved } = state;
   const [loading, setLoading] = useState(true);
@@ -172,6 +180,7 @@ export default function ThemeEditor() {
   const [saveIssues, setSaveIssues] = useState<Array<CodeIssue & { where: string; tab: EditorTab }>>([]);
   const [checked, setChecked] = useState<Partial<Record<EditorTab, CodeIssue[] | null>>>({});
   const [tab, setTab] = useState<EditorTab>(() => {
+    if (only) return only;
     const requested = new URLSearchParams(window.location.search).get('area');
     return isEditorTab(requested) ? requested : 'header';
   });
@@ -210,10 +219,11 @@ export default function ThemeEditor() {
 
   // Keep &area= in the URL next to section and tab.
   useEffect(() => {
+    if (only) return;
     const url = new URL(window.location.href);
     url.searchParams.set('area', tab);
     window.history.replaceState({}, '', `${url.pathname}?${url.searchParams.toString()}`);
-  }, [tab]);
+  }, [only, tab]);
 
   useEffect(() => {
     if (!dirty) return undefined;
@@ -295,9 +305,12 @@ export default function ThemeEditor() {
 
   const saveRef = useRef(save);
   saveRef.current = save;
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!activeRef.current) return;
       const mod = event.ctrlKey || event.metaKey;
       if (mod && event.key.toLowerCase() === 's') {
         event.preventDefault();
@@ -315,7 +328,9 @@ export default function ThemeEditor() {
   }, []);
 
   const reset = () => {
-    const parts = tab === 'css'
+    const parts = only
+      ? 'the Sidebar layout and Sidebar HTML'
+      : tab === 'css'
       ? 'Custom CSS'
       : tab === 'colors' ? 'all colors'
         : tab === 'fonts' ? 'the chosen and added fonts'
@@ -363,13 +378,17 @@ export default function ThemeEditor() {
 
   return (
     <section className={settingsStyles.container} aria-labelledby="theme-editor-heading">
-      <div className={settingsStyles.pageIntro}>
-        <h2 id="theme-editor-heading">Theme Editor</h2>
-        <p>
-          Arrange the header, footer, sidebar, comments and home page with blocks, or write code for them.
-          Active theme: <code>{draft.active_theme}</code>.
-        </p>
-      </div>
+      {only ? (
+        <h3 id="theme-editor-heading" className={styles.srOnly}>Sidebar layout</h3>
+      ) : (
+        <div className={settingsStyles.pageIntro}>
+          <h2 id="theme-editor-heading">Theme Editor</h2>
+          <p>
+            Arrange the header, footer, comments and home page with blocks, or write code for them.
+            The sidebar is under Appearance → Sidebar. Active theme: <code>{draft.active_theme}</code>.
+          </p>
+        </div>
+      )}
 
       <div className={styles.stickyBar}>
         <span className={dirty ? styles.statusDirty : styles.statusClean} role="status">
@@ -379,7 +398,7 @@ export default function ThemeEditor() {
           <button type="button" className={settingsStyles.secondaryButton} onClick={() => dispatch({ type: 'undo' })} disabled={!state.past.length} title="Ctrl+Z">Undo</button>
           <button type="button" className={settingsStyles.secondaryButton} onClick={() => dispatch({ type: 'redo' })} disabled={!state.future.length} title="Ctrl+Shift+Z">Redo</button>
           <button type="button" className={settingsStyles.secondaryButton} onClick={reset}>
-            Reset {tab === 'css' ? 'Custom CSS' : tabLabel(tab)} to theme default
+            Reset {only ? 'sidebar layout' : tab === 'css' ? 'Custom CSS' : tabLabel(tab)} to theme default
           </button>
           <button type="button" className={settingsStyles.secondaryButton} onClick={openPreview}
             title="Opens the site in another tab with your unsaved changes, updating as you edit. Only you see it.">
@@ -412,7 +431,7 @@ export default function ThemeEditor() {
         <div className={styles.saveIssues}>
           <IssueList issues={saveIssues} title={hasErrors(saveIssues) ? 'Problems found' : 'Saved with warnings'} />
           <div className={styles.issueLinks}>
-            {[...new Set(saveIssues.map((issue) => issue.tab))].map((issueTab) => (
+            {!only && [...new Set(saveIssues.map((issue) => issue.tab))].filter((issueTab) => issueTab !== 'sidebar').map((issueTab) => (
               <button key={issueTab} type="button" className={styles.smallButton} onClick={() => {
                 setTab(issueTab);
                 if (isArea(issueTab)) setModes((current) => ({ ...current, [issueTab]: 'code' }));
@@ -424,16 +443,18 @@ export default function ThemeEditor() {
         </div>
       )}
 
-      <div className={settingsStyles.tabs} role="tablist" aria-label="Theme areas">
-        {editorTabs.map(({ id, label }) => (
-          <button key={id} type="button" role="tab" id={`theme-tab-${id}`} aria-selected={tab === id} aria-controls="theme-tab-panel"
-            className={tab === id ? settingsStyles.tabActive : settingsStyles.tab} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      {!only && (
+        <div className={settingsStyles.tabs} role="tablist" aria-label="Theme areas">
+          {editorTabs.map(({ id, label }) => (
+            <button key={id} type="button" role="tab" id={`theme-tab-${id}`} aria-selected={tab === id} aria-controls="theme-tab-panel"
+              className={tab === id ? settingsStyles.tabActive : settingsStyles.tab} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      <div id="theme-tab-panel" role="tabpanel" aria-labelledby={`theme-tab-${tab}`}>
+      <div id="theme-tab-panel" role={only ? undefined : 'tabpanel'} aria-labelledby={only ? undefined : `theme-tab-${tab}`}>
         {area && (
           <div className={styles.modeRow}>
             <div className={styles.modeSwitch} role="radiogroup" aria-label="Edit mode">
