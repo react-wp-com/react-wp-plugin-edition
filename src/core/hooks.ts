@@ -410,6 +410,7 @@ registerHookAlias('the_content', 'rwp_the_content');
 
 /** Layout zones rendered with <HookSlot name="…" />. */
 export const slotNames = [
+  'admin_toolbar_right',
   'before_header',
   'after_header',
   'before_content',

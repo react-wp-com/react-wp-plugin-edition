@@ -2,6 +2,7 @@ import type { UserRole } from '../lib/roles';
 import type { ViewSiteTarget } from '../lib/settings';
 import { canAccessAdmin } from '../lib/roles';
 import { roleLabels } from '../lib/roles';
+import { HookSlot } from '../core/HookSlot';
 import styles from './AdminToolbar.module.css';
 
 interface AdminToolbarProps {
@@ -70,6 +71,8 @@ export default function AdminToolbar({
         {view === 'site'
           ? <a className={styles.editLink} href="/dashboard?tab=profile">Profile</a>
           : onProfile && <button type="button" onClick={onProfile}>Profile</button>}
+        {/* Empty unless a plugin adds something beside the account buttons. */}
+        <HookSlot name="admin_toolbar_right" args={{ role, view }} />
         {onLogout && <button type="button" onClick={onLogout}>Log out</button>}
       </div>
     </div>
