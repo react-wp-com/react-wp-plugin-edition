@@ -7,6 +7,7 @@ import { defaultSettings, loadSettings, type SiteSettings } from '../../lib/sett
 import { loginHref, signOutAndRedirect } from '../../lib/account';
 import { HookSlot, useApplyFilters } from '../../core/HookSlot';
 import { useAppSettings } from '../../lib/appSettings';
+import { useViewerAvatar } from '../../lib/viewerAvatar';
 import { getConsentState, subscribeConsent } from '../../lib/cookieConsent';
 import { CookieSettingsTab } from '../cookieConsent/CookieBanner';
 import ProfileManager from '../ProfileManager';
@@ -100,6 +101,8 @@ const noTabs: DashboardTabContribution[] = [];
 
 function DashboardView({ viewer, settings, title }: { viewer: Viewer; settings: SiteSettings; title?: string }) {
   const { user, profile, role } = viewer;
+  // Follows a picture chosen on the Profile tab without reloading the page.
+  const avatar = useViewerAvatar();
   const name = profile?.display_name || user.email || 'there';
   const slotArgs = useMemo(() => ({ userId: user.id, role }), [role, user.id]);
   const { settings: appSettings } = useAppSettings();
@@ -137,8 +140,8 @@ function DashboardView({ viewer, settings, title }: { viewer: Viewer; settings: 
   return (
     <section className={`${styles.dashboard} rwp-user-dashboard`} aria-labelledby="rwp-dashboard-heading">
       <header className={styles.header}>
-        {profile?.avatar_url
-          ? <img className={styles.avatar} src={profile.avatar_url} alt="" />
+        {avatar
+          ? <img className={styles.avatar} src={avatar} alt="" />
           : <span className={styles.avatarFallback} aria-hidden="true">{name.charAt(0).toUpperCase()}</span>}
         <div>
           <h2 id="rwp-dashboard-heading">{title || `Hello, ${name}`}</h2>

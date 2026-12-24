@@ -63,6 +63,7 @@ const loaded = await Promise.allSettled([
   import('../plugins/rwp-owner-vault/server.mjs'),
   import('../plugins/rwp-payments-plus/server.mjs'),
   import('../plugins/rwp-ai-factory/server.mjs'),
+  import('../plugins/rwp-notifications/server.mjs'),
   // rwp:server-plugin-imports:end
 ]);
 

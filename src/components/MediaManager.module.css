@@ -361,6 +361,7 @@
 }
 
 .detailNav button,
+.editButton,
 .nextMissing {
   border: 1px solid #dbe1ea;
   border-radius: 6px;
@@ -374,6 +375,7 @@
 }
 
 .detailNav button:hover:not(:disabled),
+.editButton:hover,
 .nextMissing:hover:not(:disabled) {
   border-color: #c7d2fe;
   color: #4338ca;

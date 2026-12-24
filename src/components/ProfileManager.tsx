@@ -9,6 +9,7 @@ import { canUploadMedia, roleLabels, type UserRole } from '../lib/roles';
 import MediaManager from './MediaManager';
 import HookSlot from '../core/HookSlot';
 import { doAction } from '../core/hooks';
+import { setViewerAvatar } from '../lib/viewerAvatar';
 import styles from './ProfileManager.module.css';
 
 const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/London';
@@ -115,6 +116,7 @@ export default function ProfileManager({ role, embedded = false }: { role: UserR
       } else {
         setProfile(data[0] as Profile);
       }
+      setViewerAvatar(id, changes.avatar_url);
       setFeedback('Profile saved.');
       // WordPress's profile_update(user_id, old_user_data, userdata).
       doAction('rwp_profile_update', id, profile, changes);
@@ -123,6 +125,33 @@ export default function ProfileManager({ role, embedded = false }: { role: UserR
       setError(/column .*(bio|avatar_url)|schema cache/i.test(message)
         ? 'The profiles table is missing the bio and avatar columns. Run supabase/schema.sql in the Supabase SQL Editor, then reload.'
         : message);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  /**
+   * Choosing (or removing) a picture saves it at once, on its own: the toolbar and the header show the new one straight away, and
+   * a name or bio that is still being typed is not saved with it.
+   */
+  const saveAvatar = async (url: string) => {
+    setAvatarUrl(url);
+    setError('');
+    setFeedback('');
+    if (!profile) return; // No profile row yet: "Save profile" creates it with the picture.
+    setSavingProfile(true);
+    try {
+      const changes = { avatar_url: url || null };
+      const { data, error: updateError } = await client.from('profiles').update(changes).eq('id', profile.id).select();
+      if (updateError) throw updateError;
+      if (!data?.length) throw new Error('The database accepted the request but changed nothing, so the picture was not saved. Check that supabase/schema.sql has been run.');
+      setProfile(data[0] as Profile);
+      setViewerAvatar(profile.id, url);
+      setFeedback(url ? 'Profile picture saved.' : 'Profile picture removed.');
+      doAction('rwp_profile_update', profile.id, profile, changes);
+    } catch (saveError: unknown) {
+      setAvatarUrl(profile.avatar_url || '');
+      setError(describeDbError(saveError));
     } finally {
       setSavingProfile(false);
     }
@@ -218,7 +247,7 @@ export default function ProfileManager({ role, embedded = false }: { role: UserR
                   onChange={(event) => setAvatarUrl(event.target.value)} />
               )}
               {avatarUrl && (
-                <button type="button" className={styles.linkButton} onClick={() => setAvatarUrl('')}>Remove</button>
+                <button type="button" className={styles.linkButton} disabled={savingProfile} onClick={() => void saveAvatar('')}>Remove</button>
               )}
             </div>
           </div>
@@ -345,9 +374,10 @@ export default function ProfileManager({ role, embedded = false }: { role: UserR
         <MediaManager
           heading="Choose an avatar"
           onClose={() => setPickingAvatar(false)}
+          editPreset="profile"
           onSelect={(item) => {
-            setAvatarUrl(item.url);
             setPickingAvatar(false);
+            void saveAvatar(item.url);
           }}
         />
       )}

@@ -111,7 +111,10 @@ export default function AuthForm({
       const ticket = await human.verify();
       if (mode === 'login') {
         const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-        if (signInError || !data.session) throw new Error(signInError?.message || 'Unable to sign in.');
+        if (signInError || !data.session) {
+          rwp.actions.do('rwp_sign_in_failed');
+          throw new Error(signInError?.message || 'Unable to sign in.');
+        }
         // The administrator's session policy, as an HttpOnly cookie. Best-effort: a host without
         // server.mjs has no such endpoint, and that must not stop anyone signing in.
         await openGovernedSession(remember);

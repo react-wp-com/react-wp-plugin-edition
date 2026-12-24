@@ -12,9 +12,10 @@ import {
   DEFAULT_MEDIA_FOLDER, createMediaFolder, deleteMediaFolder, folderLineage, isInFolder, isQuietMediaFolder,
   listMediaFolders, mediaFoldersMigration, normalizeMediaFolder, renameMediaFolder,
 } from '../lib/mediaFolders';
+import ImageEditor, { type ImageEditorPreset } from './media/ImageEditor';
 import FolderSidebar, { MEDIA_DRAG_TYPE, type FolderDeleteChoice, type FolderNode } from './media/FolderSidebar';
 import { fireAttachmentAdded, fireAttachmentDeleting, fireAttachmentUpdated, type MediaRow } from '../lib/rwp-api/mediaEvents';
-import { applyFilters } from '../core/hooks';
+import { applyFilters, doAction } from '../core/hooks';
 import styles from './MediaManager.module.css';
 
 type Tab = 'library' | 'upload' | 'url';
@@ -25,6 +26,8 @@ interface MediaManagerProps {
   onSelectMany?: (items: MediaItem[]) => void;
   onClose?: () => void;
   heading?: string;
+  /** The crop shape "Edit image" starts with: a square for a profile picture, otherwise free. */
+  editPreset?: ImageEditorPreset;
 }
 
 /** Runs `task` over `list` with at most `limit` calls in flight, keeping result order. */
@@ -43,6 +46,12 @@ const mapLimited = async <T, R>(list: T[], limit: number, task: (entry: T) => Pr
 
 /** True when an image still needs a title or alt text. */
 const isMissingText = (item: MediaItem) => !item.alt_text?.trim() || !item.title?.trim();
+
+/** Whether "Edit image" can open it. Cloudinary files a PDF under image/pdf. */
+const isEditableImage = (item: MediaItem) => (item.mime_type
+  // A canvas would flatten an SVG and keep only the first frame of a GIF.
+  ? /^image\/(?!pdf|svg|gif)/i.test(item.mime_type)
+  : !/\.(pdf|svg|gif|mp4|webm|mov|mp3|ogg|zip)(\?|$)/i.test(item.url));
 
 const providerLabels: Record<MediaProvider, string> = {
   cloudinary: 'Cloudinary',
@@ -80,7 +89,7 @@ const explainMediaError = (error: unknown): string => {
   return message;
 };
 
-export default function MediaManager({ onSelect, onSelectMany, onClose, heading = 'Media Library' }: MediaManagerProps) {
+export default function MediaManager({ onSelect, onSelectMany, onClose, heading = 'Media Library', editPreset = 'free' }: MediaManagerProps) {
   const [tab, setTab] = useState<Tab>('library');
   const [items, setItems] = useState<MediaItem[]>([]);
   const [selected, setSelected] = useState<MediaItem | null>(null);
@@ -109,6 +118,7 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
   const [urlForm, setUrlForm] = useState({ url: '', title: '', alt_text: '' });
   const [savingUrl, setSavingUrl] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState<MediaItem | null>(null);
   const [deleteSupport, setDeleteSupport] = useState<{ cloudinary: boolean; imagekit: boolean } | null>(null);
   const { settings: appSettings } = useAppSettings();
   const [allowance, setAllowance] = useState<UploadAllowance | null>(null);
@@ -327,6 +337,59 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
     return item;
   };
 
+  /** Sends one checked file to the provider and records it in the library. */
+  const sendFile = async (file: File, folder: string | undefined, record: Partial<MediaItem> = {}) => {
+    // The library folder and the provider folder are two different things. `folder` is stored
+    // on the row and can be changed later by moving the item; the provider folder is fixed at
+    // upload time and namespaced under media/, which is what keeps a plugin uninstall from
+    // ever being able to delete Media Library files.
+    const providerFolder = siteMediaFolder(folder);
+    const upload = uploadProvider === 'imagekit'
+      ? await uploadToImageKit(file, uploadCredentialsFrom(settings, uploadMediaConfig), setProgress, providerFolder)
+      : await uploadToCloudinary(file, uploadCredentialsFrom(settings, uploadMediaConfig), setProgress, providerFolder);
+    return insertRecord({
+      ...(folder ? { folder } : {}),
+      url: upload.url,
+      title: upload.file_name,
+      alt_text: '',
+      provider: upload.provider,
+      file_name: upload.file_name,
+      provider_file_id: upload.provider_file_id,
+      width: upload.width,
+      height: upload.height,
+      bytes: upload.bytes,
+      mime_type: upload.mime_type,
+      ...record,
+    });
+  };
+
+  /**
+   * The image editor's result: a new library item beside the original, with its title and alt text. The original file is never
+   * replaced, because its address is what pages already use. The editor shows a failure itself.
+   */
+  const saveEdited = async (original: MediaItem, file: File, use: boolean) => {
+    setError('');
+    setFeedback('');
+    const current = await fetchUploadAllowance().catch(() => allowance);
+    const problems = await checkUploadRules(file, appSettings.uploads, current, 0);
+    if (problems.length) throw new Error(`The edited image was not saved: ${problems.join('; ')}.`);
+    try {
+      const title = (original.title || original.file_name || 'Image').replace(/ \(edited\)$/, '');
+      const item = await sendFile(file, folderSupport ? normalizeMediaFolder(original.folder || DEFAULT_MEDIA_FOLDER) : undefined, {
+        title: `${title} (edited)`,
+        alt_text: original.alt_text || '',
+      });
+      setEditing(null);
+      setFeedback('The edited copy is saved in the library and selected. The original is unchanged.');
+      if (use && onSelect) onSelect(item);
+    } catch (saveError: unknown) {
+      throw new Error(explainMediaError(saveError));
+    } finally {
+      setProgress(null);
+      void fetchUploadAllowance().then(setAllowance).catch(() => {});
+    }
+  };
+
   const handleFiles = async (files: FileList | null) => {
     if (!files?.length) return;
     setError('');
@@ -344,6 +407,7 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
         pendingBytes += file.size;
       }
       if (problems.length) {
+        doAction('rwp_upload_rejected', problems[0]);
         setError(problems.join(' '));
         return;
       }
@@ -359,30 +423,10 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
         return;
       }
       const folder = folderSupport ? normalizeMediaFolder(uploadFolder) : undefined;
-      // The library folder and the provider folder are two different things. `folder` is stored
-      // on the row and can be changed later by moving the item; the provider folder is fixed at
-      // upload time and namespaced under media/, which is what keeps a plugin uninstall from
-      // ever being able to delete Media Library files.
-      const providerFolder = siteMediaFolder(folder);
       for (const [index, file] of list.entries()) {
         if (list.length > 1) setUploadStep(`File ${index + 1} of ${list.length}: ${file.name}`);
         setProgress(0);
-        const upload = uploadProvider === 'imagekit'
-          ? await uploadToImageKit(file, uploadCredentialsFrom(settings, uploadMediaConfig), setProgress, providerFolder)
-          : await uploadToCloudinary(file, uploadCredentialsFrom(settings, uploadMediaConfig), setProgress, providerFolder);
-        const item = await insertRecord({
-          ...(folder ? { folder } : {}),
-          url: upload.url,
-          title: upload.file_name,
-          alt_text: '',
-          provider: upload.provider,
-          file_name: upload.file_name,
-          provider_file_id: upload.provider_file_id,
-          width: upload.width,
-          height: upload.height,
-          bytes: upload.bytes,
-          mime_type: upload.mime_type,
-        });
+        const item = await sendFile(file, folder);
         uploaded.push(item.id);
       }
       setFeedback(uploaded.length > 1
@@ -910,6 +954,11 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
                 </button>
               )}
               <img className={styles.preview} src={selected.url} alt={selected.alt_text || ''} />
+              {isEditableImage(selected) && (
+                <button type="button" className={styles.editButton} onClick={() => setEditing(selected)}>
+                  <span aria-hidden="true">✂️</span> Crop &amp; edit image
+                </button>
+              )}
               <dl>
                 <div><dt>Source</dt><dd>{providerLabels[selected.provider]}</dd></div>
                 <div><dt>Dimensions</dt><dd>{describeDimensions(selected)}</dd></div>
@@ -1039,12 +1088,24 @@ export default function MediaManager({ onSelect, onSelectMany, onClose, heading 
     </div>
   );
 
-  if (!onClose) return body;
+  const editor = editing && (
+    <ImageEditor
+      key={editing.id}
+      item={editing}
+      preset={editPreset}
+      useLabel={onSelect ? 'Save and use' : undefined}
+      onClose={() => setEditing(null)}
+      onSave={(file, use) => saveEdited(editing, file, use)}
+    />
+  );
+
+  if (!onClose) return <>{body}{editor}</>;
   return (
     // Enter in a picker's search or folder box must not submit the editor form the picker opened in.
     <div className={styles.backdrop} role="dialog" aria-modal="true" aria-label={heading}
       onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
       {body}
+      {editor}
     </div>
   );
 }

@@ -54,6 +54,20 @@
   color: #c3c4c7;
 }
 
+.avatar {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-right: -6px;
+  border-radius: 50%;
+  background: #3c434a;
+  object-fit: cover;
+}
+
+.avatar[hidden] {
+  display: none;
+}
+
 /* "View site" as a link, for Settings → Accounts → "View site opens: In a new tab". */
 .viewSiteLink {
   padding: 6px 0;

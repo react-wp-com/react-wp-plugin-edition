@@ -1,8 +1,12 @@
 .wrap {
   position: relative;
-  /* Above every tab's content, sticky bars and the builder; the results list must never be covered. */
-  z-index: 100000;
   margin-bottom: 18px;
+}
+
+/* Above every tab's content, sticky bars and the builder; the results list must never be covered. Only while the list is open:
+   at rest the box would otherwise be drawn over every dialog of the screen below it. */
+.wrap:has(.panel) {
+  z-index: 100000;
 }
 
 .field {

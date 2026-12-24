@@ -4,6 +4,7 @@ import { resolveExcerpt } from '../lib/excerpt';
 import type { RwpArchive } from '../lib/rwp';
 import { applyDocumentTitle, loadSettings } from '../lib/settings';
 import { translateTerm } from '../lib/translations';
+import { doAction } from '../core/hooks';
 import { rwp_set_queried_object } from '../lib/rwp-api/query';
 import { useTranslation } from '../context/I18nContext';
 import PublicChrome from './PublicChrome';
@@ -127,6 +128,7 @@ function DefaultArchive({ archive }: { archive: RwpArchive }) {
         setState({ title, posts: [], pages: 1, error: `Could not load the posts: ${describeDbError(error)}`, loading: false });
         return;
       }
+      if (archive.kind === 'search' && archive.term.trim() && pageNumber === 1 && !error && !data?.length && !found.products.length) doAction('rwp_search_empty', archive.term.trim());
       setState({ title, posts: (data || []) as ArchivePost[], pages: Math.max(1, Math.ceil((count || 0) / perPage)), error: '', loading: false });
     };
     load().catch((loadError: unknown) => active && setState((current) => ({ ...current, error: describeDbError(loadError), loading: false })));

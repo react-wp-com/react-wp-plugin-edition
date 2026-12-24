@@ -149,7 +149,7 @@
 /* ── Screen entrance ─────────────────────────────────────────────────────── */
 
 .rwp-admin-screen > * {
-  animation: rwp-admin-enter 0.22s ease-out both;
+  animation: rwp-admin-enter 0.22s ease-out backwards;
 }
 
 @keyframes rwp-admin-enter {

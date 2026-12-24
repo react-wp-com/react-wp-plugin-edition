@@ -125,6 +125,14 @@ export const backupAreas: BackupArea[] = [
     plugin: 'rwp-static-pages',
   },
   {
+    id: 'rwp-notifications',
+    label: 'Notifications',
+    description: 'Which activities notify you, and the last 30 days of notifications. Bot tokens and the services themselves are never in a backup.',
+    tables: ['rwp_notify_*'],
+    options: [],
+    plugin: 'rwp-notifications',
+  },
+  {
     id: 'other',
     label: 'Other plugin data',
     description: 'Tables from any other plugin, and anything not listed above.',

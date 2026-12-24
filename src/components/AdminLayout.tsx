@@ -18,6 +18,7 @@ import type { SiteBranding, ViewSiteTarget } from '../lib/settings';
 import AdminToolbar from './AdminToolbar';
 import AdminSearch from './AdminSearch';
 import { useAdminReveal } from '../lib/adminReveal';
+import { useViewerAvatar } from '../lib/viewerAvatar';
 
 interface AdminLayoutProps {
   children: ReactNode;
@@ -73,6 +74,9 @@ export default function AdminLayout({
     return () => observer.disconnect();
   }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const avatar = useViewerAvatar();
+  // A picture that cannot be loaded gives its place back to the initial.
+  const [brokenAvatar, setBrokenAvatar] = useState('');
   // Finishes a jump from the search to a setting once its screen is drawn.
   useAdminReveal(`${activeSection}:${activeSubsection}`);
   const active = navigation.find((item) => item.id === activeSection);
@@ -202,7 +206,11 @@ export default function AdminLayout({
                 {viewSiteTarget === 'new-tab' && <span className={styles.viewSiteLabel} aria-hidden="true">↗</span>}
               </a>
               <span className={styles.userBlock} title={`${userEmail || 'Administrator'} · ${roleLabels[role]}`}>
-                <span className={styles.avatar} aria-hidden="true">{(userEmail || 'A').charAt(0).toUpperCase()}</span>
+                <span className={styles.avatar} aria-hidden="true">
+                  {avatar && avatar !== brokenAvatar
+                    ? <img className={styles.avatarImage} src={avatar} alt="" onError={() => setBrokenAvatar(avatar)} />
+                    : (userEmail || 'A').charAt(0).toUpperCase()}
+                </span>
                 <span className={styles.userText}>
                   <span className={styles.email}>{userEmail || 'Administrator'}</span>
                   <span className={styles.roleChip}><span aria-hidden="true">{roleEmoji[role]} </span>{roleLabels[role]}</span>

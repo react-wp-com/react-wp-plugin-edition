@@ -3,6 +3,7 @@ import type { ViewSiteTarget } from '../lib/settings';
 import { canAccessAdmin } from '../lib/roles';
 import { roleLabels } from '../lib/roles';
 import { HookSlot } from '../core/HookSlot';
+import { useViewerAvatar } from '../lib/viewerAvatar';
 import styles from './AdminToolbar.module.css';
 
 interface AdminToolbarProps {
@@ -40,6 +41,7 @@ export default function AdminToolbar({
   viewPage,
   viewSiteTarget = 'same-tab',
 }: AdminToolbarProps) {
+  const avatar = useViewerAvatar();
   // The brand and site links sit outside React Router, so the preference is applied here.
   const siteLinkProps = viewSiteTarget === 'new-tab' ? { target: '_blank', rel: 'noreferrer' } : {};
   return (
@@ -67,6 +69,8 @@ export default function AdminToolbar({
         )}
       </div>
       <div className={styles.right}>
+        {/* The picture chosen on the Profile screen. The name beside it says who it is, so it needs no text of its own. */}
+        {avatar && <img key={avatar} className={styles.avatar} src={avatar} alt="" width={22} height={22} onError={(event) => { event.currentTarget.hidden = true; }} />}
         <span className={styles.user}>{email || 'Administrator'} · {roleLabels[role]}</span>
         {view === 'site'
           ? <a className={styles.editLink} href="/dashboard?tab=profile">Profile</a>
